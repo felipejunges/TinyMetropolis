@@ -1201,6 +1201,14 @@ public sealed class City
         return true;
     }
 
+    /// <summary>Moves a waiting item one place earlier (-1) or later (+1) in a sequential factory's queue.</summary>
+    public bool MoveInQueue(Building building, ProductionSlot slot, int direction)
+    {
+        if (building.Factory is not { } f || !f.Move(slot, direction)) return false;
+        RaiseChanged();
+        return true;
+    }
+
     public string? CheckExpandQueue(Building building)
     {
         if (building.Factory is not { } f) return "Not a factory";

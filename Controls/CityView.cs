@@ -343,32 +343,25 @@ public sealed class CityView : Control
             DrawText(ctx, stars, pos, b.Width == 1 ? 8 : 10, Brushes.Gold, StarBackground);
         }
 
-        // Queue slots: one small box each — grey = free, blue = waiting, filling yellow = producing, green = ready.
+        // Queue slots: one 4x4 px square each, in rows from the bottom-left corner
+        // (grey = free, blue = waiting its turn, gold = producing, green = ready).
         if (b.Factory is { } factory)
         {
-            const double gap = 1.5, h = 6;
-            var n = factory.QueueSize;
-            var w = (r.Width - 4 - gap * (n - 1)) / n;
-            for (var i = 0; i < n; i++)
+            const double size = 4, gap = 1;
+            var perRow = Math.Max(1, (int)((r.Width - 4) / (size + gap)));
+            for (var i = 0; i < factory.QueueSize; i++)
             {
                 var slot = i < factory.Queue.Count ? factory.Queue[i] : null;
-                var box = new Rect(r.X + 2 + i * (w + gap), r.Bottom - h - 1, w, h);
-                ctx.FillRectangle(SlotBack, box);
-                switch (slot == null ? SlotState.Free : factory.StateOf(slot))
+                var brush = (slot == null ? SlotState.Free : factory.StateOf(slot)) switch
                 {
-                    case SlotState.Waiting:
-                        ctx.FillRectangle(SlotWaiting, box);
-                        break;
-                    case SlotState.Producing:
-                        ctx.FillRectangle(b.Operational ? SlotProducing : Brushes.Gray,
-                            new Rect(box.X, box.Y, box.Width * slot!.Progress, box.Height));
-                        break;
-                    case SlotState.Ready:
-                        ctx.FillRectangle(SlotReady, box);
-                        break;
-                }
-
-                ctx.DrawRectangle(null, SlotPen, box);
+                    SlotState.Ready => SlotReady,
+                    SlotState.Producing => b.Operational ? SlotProducing : SlotStopped,
+                    SlotState.Waiting => SlotWaiting,
+                    _ => SlotFree
+                };
+                var x = r.X + 2 + i % perRow * (size + gap);
+                var y = r.Bottom - 2 - size - i / perRow * (size + gap);
+                ctx.DrawRectangle(brush, SlotPen, new Rect(x, y, size, size));
             }
         }
 
@@ -708,12 +701,12 @@ public sealed class CityView : Control
         DrawText(ctx, "W", r.Center, 12, Brushes.White);
     }
 
-    private static readonly IBrush SlotBack = new SolidColorBrush(Color.FromArgb(200, 20, 20, 20));
-    private static readonly IBrush SlotProducing = new SolidColorBrush(Color.FromRgb(240, 200, 60));
+    private static readonly IBrush SlotFree = new SolidColorBrush(Color.FromRgb(70, 74, 80));
     private static readonly IBrush SlotWaiting = new SolidColorBrush(Color.FromRgb(90, 150, 210));
+    private static readonly IBrush SlotProducing = new SolidColorBrush(Color.FromRgb(240, 200, 60));
+    private static readonly IBrush SlotStopped = Brushes.DarkGray;
     private static readonly IBrush SlotReady = new SolidColorBrush(Color.FromRgb(60, 210, 90));
-    private static readonly IPen SlotPen = new Pen(new SolidColorBrush(Color.FromArgb(200, 255, 255, 255)), 0.8);
-
+    private static readonly IPen SlotPen = new Pen(new SolidColorBrush(Color.FromArgb(200, 0, 0, 0)), 0.6);
     private static readonly IBrush StarBackground = new SolidColorBrush(Color.FromArgb(170, 0, 0, 0));
 
     private static void DrawService(DrawingContext ctx, Rect r, Color color, string label)

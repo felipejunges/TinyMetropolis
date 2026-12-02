@@ -19,3 +19,7 @@ City-building game in Avalonia (.NET 10, CommunityToolkit.Mvvm), ported from the
 - Almost all UI is in `Views/MainWindow.axaml` and `ViewModels/MainWindowViewModel.cs` (the small item view models live in that file too).
 - The map is drawn in code in `Controls/CityView.cs`, not XAML.
 - Dark theme: on disabled buttons, use strong solid colors for warnings (e.g. `#FF4D3D`, semi-bold) — faded colors are hard to read.
+
+## Deploy (Linux Mint)
+- `deploy/linux-mint/install-local.sh` publishes self-contained (linux-x64) and installs to `~/.local/opt/tinymetropolis/publish`, with a menu launcher and an optional `systemd --user` service. `uninstall-local.sh` removes them. Based on PhilCity's `deploy/linux-mint`.
+- Saves live in `~/TinyMetropolis/Saves`, outside the install folder, so reinstalling/uninstalling keeps them.

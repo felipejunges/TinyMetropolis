@@ -215,8 +215,11 @@ public sealed partial class SlotViewModel : ObservableObject
     [ObservableProperty] private double _progress;
     [ObservableProperty] private string _status = "";
 
-    public SlotViewModel(int index, ProductionSlot? slot, SlotState state, bool canSend, Action send)
+    public SlotViewModel(int index, ProductionSlot? slot, SlotState state, bool canSend, Action send,
+        bool canMoveUp = false, Action? moveUp = null)
     {
+        CanMoveUp = canMoveUp;
+        MoveUpCommand = new RelayCommand(moveUp ?? (() => { }));
         Slot = slot;
         Title = $"Slot {index + 1}";
         State = state;
@@ -237,6 +240,9 @@ public sealed partial class SlotViewModel : ObservableObject
     public bool IsReady => State == SlotState.Ready;
     public bool CanSend { get; }
     public IRelayCommand SendCommand { get; }
+    public bool IsWaiting => State == SlotState.Waiting;
+    public bool CanMoveUp { get; }
+    public IRelayCommand MoveUpCommand { get; }
 
     public string Icon => State switch
     {
@@ -1130,7 +1136,9 @@ public partial class MainWindowViewModel : ViewModelBase
             {
                 var slot = i < factory.Queue.Count ? factory.Queue[i] : null;
                 var state = slot == null ? SlotState.Free : factory.StateOf(slot);
-                Slots.Add(new SlotViewModel(i, slot, state, CanSend, () => { if (slot != null) SendSlot(b, slot); }));
+                Slots.Add(new SlotViewModel(i, slot, state, CanSend, () => { if (slot != null) SendSlot(b, slot); },
+                    slot != null && factory.CanMove(slot, -1),
+                    () => { if (slot != null) City.MoveInQueue(b, slot, -1); }));
             }
 
             var producing = factory.Queue.Count(sl => factory.StateOf(sl) == SlotState.Producing);

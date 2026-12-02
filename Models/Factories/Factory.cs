@@ -103,6 +103,30 @@ public abstract class Factory
 
     public void Remove(ProductionSlot slot) => Queue.Remove(slot);
 
+    /// <summary>
+    /// Sequential factories: true when a waiting item can swap places with the waiting item
+    /// before (<paramref name="direction"/> = -1) or after (+1) it. The item in production never moves.
+    /// </summary>
+    public bool CanMove(ProductionSlot slot, int direction) => WaitingNeighbour(slot, direction) != null;
+
+    /// <summary>Swaps a waiting item with the previous (-1) or next (+1) waiting item.</summary>
+    public bool Move(ProductionSlot slot, int direction)
+    {
+        if (WaitingNeighbour(slot, direction) is not { } other) return false;
+        var i = Queue.IndexOf(slot);
+        var j = Queue.IndexOf(other);
+        (Queue[i], Queue[j]) = (Queue[j], Queue[i]);
+        return true;
+    }
+
+    private ProductionSlot? WaitingNeighbour(ProductionSlot slot, int direction)
+    {
+        if (ProducesInParallel || StateOf(slot) != SlotState.Waiting) return null;
+        var waiting = Queue.Where(s => StateOf(s) == SlotState.Waiting).ToList();
+        var k = waiting.IndexOf(slot) + Math.Sign(direction);
+        return k >= 0 && k < waiting.Count ? waiting[k] : null;
+    }
+
     public void Expand()
     {
         if (CanExpand) QueueSize++;

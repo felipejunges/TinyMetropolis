@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=TinyMetropolis
+Comment=Build and grow your own tiny city
+Exec=env LD_LIBRARY_PATH=/home/USER/.local/opt/tinymetropolis/publish /home/USER/.local/opt/tinymetropolis/publish/TinyMetropolis
+Path=/home/USER/.local/opt/tinymetropolis/publish
+Icon=/home/USER/.local/opt/tinymetropolis/publish/tinymetropolis.ico
+Terminal=false
+Categories=Game;Simulation;
+StartupNotify=true

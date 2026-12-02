@@ -1,0 +1,15 @@
+[Unit]
+Description=TinyMetropolis Avalonia (user session)
+After=graphical-session.target network.target
+Wants=graphical-session.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/.local/opt/tinymetropolis/publish
+ExecStart=%h/.local/opt/tinymetropolis/publish/TinyMetropolis
+Environment=LD_LIBRARY_PATH=%h/.local/opt/tinymetropolis/publish
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target
