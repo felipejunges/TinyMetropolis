@@ -1,0 +1,1420 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.IO;
+using Avalonia.Controls;
+using System.Linq;
+using Avalonia.Media;
+using Avalonia.Threading;
+using TinyMetropolis.Controls;
+using TinyMetropolis.Models;
+using TinyMetropolis.Models.Catalog;
+using TinyMetropolis.Models.Factories;
+using TinyMetropolis.Models.Items;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+
+namespace TinyMetropolis.ViewModels;
+
+public enum BankOperation
+{
+    Borrow,
+    Repay,
+    Invest,
+    Withdraw
+}
+
+public enum ToolKind
+{
+    Select,
+    Build,
+    Bulldoze
+}
+
+public sealed partial class ToolItem : ObservableObject
+{
+    [ObservableProperty] private bool _isSelected;
+    [ObservableProperty] private bool _isLocked;
+
+    /// <summary>City level needed to build it (1 = always available).</summary>
+    public int UnlockLevel { get; init; } = 1;
+    public string LockText => $"🔒 Unlocks at level {UnlockLevel}";
+
+    /// <summary>For limited buildings (factories): "1 / 1 built" etc.; empty otherwise.</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasCount))] private string _countText = "";
+    [ObservableProperty] private IBrush _countBrush = Brushes.Gray;
+    public bool HasCount => CountText.Length > 0 && !IsLocked;
+    public double Opacity => IsLocked ? 0.45 : 1;
+
+    partial void OnIsLockedChanged(bool value)
+    {
+        OnPropertyChanged(nameof(Opacity));
+        OnPropertyChanged(nameof(HasCount));
+    }
+
+    public ToolItem(ToolKind kind, BuildingType? buildType, string name, string info, Color color)
+    {
+        Kind = kind;
+        BuildType = buildType;
+        Name = name;
+        Info = info;
+        Color = new SolidColorBrush(color);
+    }
+
+    public ToolKind Kind { get; }
+    public BuildingType? BuildType { get; }
+    public string Name { get; }
+    public string Info { get; }
+    public IBrush Color { get; }
+
+    /// <summary>Set by the view model: makes this the active tool.</summary>
+    public IRelayCommand? SelectCommand { get; set; }
+}
+
+/// <summary>A collapsible group of tools in the build menu.</summary>
+public sealed partial class ToolCategory : ObservableObject
+{
+    [ObservableProperty] private bool _isExpanded = true;
+
+    public ToolCategory(string name, params ToolItem[] tools)
+    {
+        Name = name;
+        Tools = tools;
+    }
+
+    public string Name { get; }
+    public ToolItem[] Tools { get; }
+}
+
+/// <summary>A product a selected factory can be ordered to make.</summary>
+/// <summary>The selected station, the road tiles it reaches (with distance) and the houses it protects.</summary>
+public sealed record StationFocus(Building Station, IReadOnlyDictionary<(int X, int Y), int> Coverage, HashSet<Building> Houses);
+
+/// <summary>One item a house needs for its next level, with what the warehouse holds.</summary>
+public sealed class RequestItemViewModel
+{
+    public RequestItemViewModel(IItem item, int need, int have)
+    {
+        Ok = have >= need;
+        Image = ItemImages.Get(item);
+        Text = Ok
+            ? $"✔ {need} {item.Name}"
+            : $"✘ {need - have} {item.Name} missing, {need} in total";
+        Brush = Ok ? Brushes.LightGreen : new SolidColorBrush(Color.FromRgb(235, 120, 100));
+    }
+
+    public bool Ok { get; }
+    public Avalonia.Media.Imaging.Bitmap? Image { get; }
+    public string Text { get; }
+    public IBrush Brush { get; }
+}
+
+/// <summary>One amount in the finances table, coloured by sign.</summary>
+public sealed record FinanceCell(string Text, IBrush Brush)
+{
+    private static readonly IBrush Plus = new SolidColorBrush(Color.FromRgb(110, 210, 130));
+    private static readonly IBrush Minus = new SolidColorBrush(Color.FromRgb(235, 120, 100));
+    private static readonly IBrush Neutral = new SolidColorBrush(Color.FromRgb(140, 148, 158));
+
+    public static readonly FinanceCell Empty = new("—", Neutral);
+
+    public static FinanceCell Of(long? value)
+    {
+        if (value is not { } v || v == 0) return Empty;
+        return new FinanceCell(v > 0 ? $"+${v:N0}" : $"−${-v:N0}", v > 0 ? Plus : Minus);
+    }
+}
+
+/// <summary>A line of the finances table: a group header, a category, or a total.</summary>
+public sealed class FinanceRowViewModel
+{
+    public string Name { get; init; } = "";
+    public bool IsHeader { get; init; }
+    public bool IsTotal { get; init; }
+    public bool IsLine => !IsHeader;
+    public FontWeight Weight => IsTotal ? FontWeight.Bold : FontWeight.Normal;
+    public IBrush Background { get; init; } = Brushes.Transparent;
+    public FinanceCell Expected { get; init; } = FinanceCell.Empty;
+    public FinanceCell Yesterday { get; init; } = FinanceCell.Empty;
+    public FinanceCell Week { get; init; } = FinanceCell.Empty;
+    public FinanceCell AllTime { get; init; } = FinanceCell.Empty;
+}
+
+/// <summary>A saved city on the start screen.</summary>
+public sealed partial class SavedCityViewModel : ObservableObject
+{
+    [ObservableProperty] private bool _isConfirmingDelete;
+    [ObservableProperty] private string _error = "";
+
+    public SavedCityViewModel(SavedCityInfo info, Action<SavedCityViewModel> load, Action<SavedCityViewModel> delete)
+    {
+        FilePath = info.FilePath;
+        Name = info.Name;
+        Details = $"Population {info.Population:N0} · ${info.Money:N0}" + (string.IsNullOrEmpty(info.DateText) ? "" : $" · {info.DateText}");
+        LastPlayed = "Last played " + Ago(DateTime.UtcNow - info.LastPlayedUtc);
+        LoadCommand = new RelayCommand(() => load(this));
+        DeleteCommand = new RelayCommand(() =>
+        {
+            if (IsConfirmingDelete) delete(this);
+            else IsConfirmingDelete = true;
+        });
+        CancelDeleteCommand = new RelayCommand(() => IsConfirmingDelete = false);
+    }
+
+    public string FilePath { get; }
+    public string Name { get; }
+    public string Details { get; }
+    public string LastPlayed { get; }
+    public IRelayCommand LoadCommand { get; }
+    public IRelayCommand DeleteCommand { get; }
+    public IRelayCommand CancelDeleteCommand { get; }
+
+    private static string Ago(TimeSpan t) =>
+        t.TotalMinutes < 1 ? "just now" :
+        t.TotalHours < 1 ? $"{(int)t.TotalMinutes} min ago" :
+        t.TotalDays < 1 ? $"{(int)t.TotalHours} h ago" :
+        t.TotalDays < 2 ? "yesterday" : $"{(int)t.TotalDays} days ago";
+}
+
+/// <summary>An item the selected factory can be asked to produce (a button in a 2-column grid).</summary>
+public sealed class ProductOptionViewModel
+{
+    public ProductOptionViewModel(IItem item, string? error, bool locked, Action order, bool showHint = true)
+    {
+        Name = item.Name;
+        Image = ItemImages.Get(item);
+        Details = locked
+            ? $"🔒 Level {item.UnlockLevel}"
+            : $"${item.ProductionCost():N0} · {City.FormatDuration(City.ProductionDays(item))} · sells ${item.Value:N0}";
+        Inputs = item.Requirements.Count == 0 ? "" : "Needs " + item.RequirementsText();
+        CanOrder = error == null;
+        IsLocked = locked;
+        Hint = locked || !showHint ? "" : error ?? "";
+        Tooltip = $"{item.Name} — {item.Group}\nCost ${item.ProductionCost():N0} · takes {City.FormatDuration(City.ProductionDays(item))} · sells for ${item.Value:N0}\n" +
+                  $"Needs: {item.RequirementsText()}\nUnlocks at level {item.UnlockLevel}" + (error != null ? $"\n{error}" : "");
+        OrderCommand = new RelayCommand(order);
+    }
+
+    public string Name { get; }
+    public Avalonia.Media.Imaging.Bitmap? Image { get; }
+    public string Details { get; }
+    public string Inputs { get; }
+    public string Tooltip { get; }
+    public bool HasInputs => Inputs.Length > 0;
+    public bool CanOrder { get; }
+    public bool IsLocked { get; }
+    public IBrush DetailsBrush => IsLocked ? Brushes.Gold : Brushes.Gray;
+    public string Hint { get; }
+    public bool HasHint => Hint.Length > 0;
+    public IRelayCommand OrderCommand { get; }
+}
+
+/// <summary>One slot of the selected factory's queue: free, waiting, producing or ready.</summary>
+public sealed partial class SlotViewModel : ObservableObject
+{
+    [ObservableProperty] private double _progress;
+    [ObservableProperty] private string _status = "";
+
+    public SlotViewModel(int index, ProductionSlot? slot, SlotState state, bool canSend, Action send)
+    {
+        Slot = slot;
+        Title = $"Slot {index + 1}";
+        State = state;
+        ProductName = slot?.Item.Name ?? "Free";
+        Image = ItemImages.Get(slot?.Item);
+        CanSend = canSend;
+        SendCommand = new RelayCommand(send);
+        Update();
+    }
+
+    public ProductionSlot? Slot { get; }
+    public string Title { get; }
+    public SlotState State { get; }
+    public string ProductName { get; }
+    public Avalonia.Media.Imaging.Bitmap? Image { get; }
+    public bool HasImage => Image != null;
+    public bool IsProducing => State == SlotState.Producing;
+    public bool IsReady => State == SlotState.Ready;
+    public bool CanSend { get; }
+    public IRelayCommand SendCommand { get; }
+
+    public string Icon => State switch
+    {
+        SlotState.Free => "○",
+        SlotState.Waiting => "⏸",
+        SlotState.Producing => "⚙",
+        _ => "✔"
+    };
+
+    public IBrush StateBrush => State switch
+    {
+        SlotState.Free => Brushes.Gray,
+        SlotState.Waiting => Brushes.SkyBlue,
+        SlotState.Producing => Brushes.Gold,
+        _ => Brushes.LimeGreen
+    };
+
+    public void Update()
+    {
+        Progress = (Slot?.Progress ?? 0) * 100;
+        Status = State switch
+        {
+            SlotState.Free => "empty — order an item",
+            SlotState.Waiting => $"waiting in line · takes {City.FormatDuration((Slot?.TotalSeconds ?? 0) / City.SecondsPerDay)}",
+            SlotState.Producing => $"{City.FormatDuration((Slot?.Remaining ?? 0) / City.SecondsPerDay)} left",
+            _ => "ready to send"
+        };
+    }
+}
+
+/// <summary>One item line in the warehouse tab.</summary>
+public sealed class StockViewModel
+{
+    public StockViewModel(IItem item, int count, Action sell)
+    {
+        Name = item.Name;
+        Image = ItemImages.Get(item);
+        Count = count;
+        var factory = FactoryCatalog.All.FirstOrDefault(f => f.CanMake(item));
+        Info = item is SpecialItem
+            ? "Special · found when delivering products · upgrades warehouses"
+            : $"{item.Group} · made at {factory?.Name} · {item.RequirementsText()}";
+        SellText = $"Sell ${item.Value:N0}";
+        CanSell = count > 0;
+        SellCommand = new RelayCommand(sell);
+    }
+
+    public string Name { get; }
+    public Avalonia.Media.Imaging.Bitmap? Image { get; }
+    public int Count { get; }
+    public string Info { get; }
+    public string SellText { get; }
+    public bool CanSell { get; }
+    public IRelayCommand SellCommand { get; }
+}
+
+public partial class MainWindowViewModel : ViewModelBase
+{
+    private const double AutoSaveIntervalSeconds = 60;
+    private readonly DispatcherTimer _timer;
+    private double _sinceAutoSave;
+
+    /// <summary>Save file of the city being played (null while on the start screen).</summary>
+    public string? CurrentSavePath { get; private set; }
+
+    // ------------------------------------------------------------ start screen
+
+    [ObservableProperty] private bool _isStartScreenVisible;
+    [ObservableProperty] private string _newCityName = "My City";
+    [ObservableProperty] private string _windowTitle = "Tiny Metropolis";
+    [ObservableProperty] private bool _hasSavedCities;
+    [ObservableProperty] private string _startScreenMessage = "";
+    public ObservableCollection<SavedCityViewModel> SavedCities { get; } = new();
+    public string SavesFolderText => SaveManager.SavesFolder;
+    public bool CanResume => CurrentSavePath != null;
+
+    public void ShowStartScreen()
+    {
+        RefreshSavedCities();
+        StartScreenMessage = "";
+        var n = SavedCities.Count + 1;
+        NewCityName = n == 1 ? "My City" : $"City {n}";
+        while (SavedCities.Any(c => c.Name == NewCityName)) NewCityName = $"City {++n}";
+        IsStartScreenVisible = true;
+        OnPropertyChanged(nameof(CanResume));
+    }
+
+    private void RefreshSavedCities()
+    {
+        SavedCities.Clear();
+        foreach (var info in SaveManager.ListCities())
+            SavedCities.Add(new SavedCityViewModel(info, LoadCity, DeleteCity));
+        HasSavedCities = SavedCities.Count > 0;
+    }
+
+    [RelayCommand]
+    private void StartNewCity()
+    {
+        var name = string.IsNullOrWhiteSpace(NewCityName) ? "My City" : NewCityName.Trim();
+        SelectedBuilding = null;
+        City.NewGame(name);
+        CurrentSavePath = SaveManager.NewPathFor(name);
+        Messages.Clear();
+        Log($"🏙 {name} was founded. Good luck, Mayor! Extend the highway (left) with roads, then build houses, power and water. " +
+            $"No fires during the first {City.FireGraceDays} days — build a fire station before then!");
+        EnterGame();
+        AutoSave(); // the city appears in the list right away
+    }
+
+    private void LoadCity(SavedCityViewModel city)
+    {
+        try
+        {
+            var json = File.ReadAllText(city.FilePath);
+            Messages.Clear();
+            CurrentSavePath = city.FilePath;
+            EnterGame();
+            LoadFromJson(json);
+        }
+        catch (Exception ex)
+        {
+            CurrentSavePath = null;
+            IsStartScreenVisible = true;
+            city.Error = $"Could not open: {ex.Message}";
+        }
+    }
+
+    private void DeleteCity(SavedCityViewModel city)
+    {
+        try
+        {
+            SaveManager.Delete(city.FilePath);
+            if (city.FilePath == CurrentSavePath) CurrentSavePath = null;
+        }
+        catch (Exception ex)
+        {
+            city.Error = $"Could not delete: {ex.Message}";
+            return;
+        }
+
+        RefreshSavedCities();
+        OnPropertyChanged(nameof(CanResume));
+    }
+
+    /// <summary>Imports a save file from anywhere into the profile folder and plays it.</summary>
+    public void ImportCity(string json, string fallbackName)
+    {
+        var data = SaveData.FromJson(json);
+        if (string.IsNullOrWhiteSpace(data.CityName)) data.CityName = fallbackName;
+        var path = SaveManager.NewPathFor(data.CityName);
+        SaveManager.Write(path, data.ToJson());
+        Messages.Clear();
+        CurrentSavePath = path;
+        EnterGame();
+        LoadFromJson(json);
+        City.Name = data.CityName;
+        UpdateTitle();
+    }
+
+    private void EnterGame()
+    {
+        IsStartScreenVisible = false;
+        Speed = 1;
+        _sinceAutoSave = 0;
+        UpdateTitle();
+    }
+
+    private void UpdateTitle() => WindowTitle = $"Tiny Metropolis — {City.Name}";
+
+    /// <summary>Saves the current city and goes back to the start screen.</summary>
+    [RelayCommand]
+    private void OpenMenu()
+    {
+        AutoSave();
+        ShowStartScreen();
+    }
+
+    [RelayCommand]
+    private void ResumeCity() => IsStartScreenVisible = false;
+
+    [RelayCommand]
+    private void SaveNow()
+    {
+        if (AutoSave()) Log($"💾 {City.Name} saved.");
+    }
+
+    [ObservableProperty] private string _offlineSummary = "";
+    [ObservableProperty] private bool _isOfflineSummaryVisible;
+
+    [ObservableProperty] private ToolItem _selectedTool;
+    [ObservableProperty] private int _overlayIndex;
+    [ObservableProperty] private int _speed = 1;
+    [ObservableProperty] private double _dayProgressValue;
+    [ObservableProperty] private string _clockText = "";
+    [ObservableProperty] private Building? _selectedBuilding;
+    [ObservableProperty] private string _selectedInfo = "Click a construction with the Select tool to inspect it.";
+    [ObservableProperty] private bool _canUpgrade;
+    [ObservableProperty] private bool _canDemolish;
+    [ObservableProperty] private bool _isHouseSelected;
+    [ObservableProperty] private bool _isUpgradableSelected;
+    [ObservableProperty] private string _upgradeButtonText = "⬆ Upgrade";
+    [ObservableProperty] private string _upgradeHint = "";
+
+    [ObservableProperty] private bool _isFactorySelected;
+    [ObservableProperty] private string _readyText = "";
+    [ObservableProperty] private bool _canSend;
+    [ObservableProperty] private string _sendHint = "";
+
+    [ObservableProperty] private string _moneyText = "";
+    [ObservableProperty] private string _populationText = "";
+    [ObservableProperty] private string _dateText = "";
+    [ObservableProperty] private string _powerText = "";
+    [ObservableProperty] private string _waterText = "";
+    [ObservableProperty] private string _storageText = "";
+    [ObservableProperty] private string _balanceText = "";
+
+    // Intersection inspector
+    [ObservableProperty] private bool _isIntersectionSelected;
+    [ObservableProperty] private int _intersectionTypeIndex;
+    [ObservableProperty] private int _stopAxisIndex;
+    [ObservableProperty] private decimal? _greenNS = 6;
+    [ObservableProperty] private decimal? _greenEW = 6;
+    [ObservableProperty] private decimal? _yellow = 2;
+    [ObservableProperty] private bool _isTwoWayStop;
+    [ObservableProperty] private bool _isTrafficLight;
+    [ObservableProperty] private string _intersectionStatus = "";
+    private bool _loadingIntersection;
+
+    /// <summary>First tile clicked with the road tool (null = waiting for the first click).</summary>
+    [ObservableProperty] private (int X, int Y)? _roadStart;
+    [ObservableProperty] private IBrush _moneyBrush = Brushes.LightGreen;
+    [ObservableProperty] private IBrush _powerBrush = Brushes.Gold;
+    [ObservableProperty] private IBrush _waterBrush = Brushes.DeepSkyBlue;
+    [ObservableProperty] private IBrush _storageBrush = Brushes.BurlyWood;
+
+    public MainWindowViewModel()
+    {
+        ToolCategories = new ObservableCollection<ToolCategory>
+        {
+            new("🛠 Tools",
+                new ToolItem(ToolKind.Select, null, "Select", "Inspect / produce / upgrade", Colors.SlateGray),
+                new ToolItem(ToolKind.Bulldoze, null, "Bulldoze", "Demolish (no refund)", Colors.IndianRed)),
+            new("🛣 Roads", Build(BuildingType.Road)),
+            new("🏠 Residential", Build(BuildingType.House)),
+            new("🏭 Industry",
+                Build(BuildingType.MaterialsFactory),
+                Build(BuildingType.SuppliesFactory),
+                Build(BuildingType.ToolsFactory),
+                Build(BuildingType.FarmFactory),
+                Build(BuildingType.FurnitureFactory),
+                Build(BuildingType.GardeningFactory),
+                Build(BuildingType.FoodFactory),
+                Build(BuildingType.ClothingFactory),
+                Build(BuildingType.FastFoodFactory),
+                Build(BuildingType.AppliancesFactory),
+                Build(BuildingType.Warehouse)),
+            new("⚡ Utilities",
+                Build(BuildingType.PowerPlant),
+                Build(BuildingType.WaterPump)),
+            new("🚓 Services",
+                Build(BuildingType.PoliceStation),
+                Build(BuildingType.FireStation)),
+        };
+        Tools = ToolCategories.SelectMany(c => c.Tools).ToList();
+        foreach (var tool in Tools)
+        {
+            var t = tool;
+            t.SelectCommand = new RelayCommand(() => SelectedTool = t);
+        }
+
+        _selectedTool = Tools[0];
+        _selectedTool.IsSelected = true;
+
+        City.Changed += OnCityChanged;
+        City.Message += Log;
+        City.Alert += OnAlert;
+        City.LevelUp += (_, text) => OnLevelUp(text);
+        OnCityChanged();
+
+        _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(33) };
+        if (Design.IsDesignMode) return;
+
+        SaveManager.MigrateLegacyAutoSave();
+        ShowStartScreen();
+
+        _timer.Tick += OnTick;
+        _timer.Start();
+    }
+
+    private static ToolItem Build(BuildingType type)
+    {
+        var d = Defs.Get(type);
+        var size = d.Width == 1 ? "" : $" · {d.Width}x{d.Height}";
+        var upkeep = d.Upkeep <= 0 ? ""
+            : d.PowerOutput > 0 ? $" · ${d.Upkeep}/day + ${UtilityCosts.PerMwUsed:0.##}/MW used"
+            : d.WaterOutput > 0 ? $" · ${d.Upkeep}/day + ${UtilityCosts.PerKlUsed:0.##}/kL used"
+            : $" · ${d.Upkeep}/day";
+        return new ToolItem(ToolKind.Build, type, d.Name, $"${d.Cost:N0}{size}{upkeep}", BuildingColors.For(type))
+        {
+            UnlockLevel = FactoryCatalog.IsFactory(type) ? FactoryCatalog.Info(type).UnlockLevel : 1
+        };
+    }
+
+    public City City { get; } = new();
+    public ObservableCollection<ToolCategory> ToolCategories { get; }
+    public IReadOnlyList<ToolItem> Tools { get; }
+    public ObservableCollection<string> Messages { get; } = new();
+    public ObservableCollection<ProductOptionViewModel> ProductOptions { get; } = new();
+    public ObservableCollection<SlotViewModel> Slots { get; } = new();
+    public ObservableCollection<StockViewModel> Stock { get; } = new();
+
+    /// <summary>Raised whenever the map needs to be redrawn.</summary>
+    public event Action? RedrawRequested;
+
+    /// <summary>Asks the map to scroll to a tile.</summary>
+    public event Action<int, int>? FocusRequested;
+
+    // ------------------------------------------------------------ alert pop-up
+
+    private const double ToastSeconds = 7;
+    private double _toastRemaining;
+    private (int X, int Y) _toastTarget;
+    [ObservableProperty] private string _toastText = "";
+    [ObservableProperty] private bool _isToastVisible;
+    [ObservableProperty] private string _toastHint = "";
+    [ObservableProperty] private IBrush _toastBackground = AlertBackground;
+    [ObservableProperty] private IBrush _toastBorder = AlertBorder;
+
+    private static readonly IBrush AlertBackground = new SolidColorBrush(Color.FromArgb(0xE6, 0xB3, 0x26, 0x1E));
+    private static readonly IBrush AlertBorder = new SolidColorBrush(Color.FromRgb(0xFF, 0xD2, 0x7A));
+    private static readonly IBrush SuccessBackground = new SolidColorBrush(Color.FromArgb(0xEE, 0x1E, 0x7A, 0x3C));
+    private static readonly IBrush SuccessBorder = new SolidColorBrush(Color.FromRgb(0xF0, 0xC8, 0x50));
+
+    /// <summary>Good news (level-up): green, celebratory pop-up instead of the red alert.</summary>
+    private void OnLevelUp(string text)
+    {
+        OnAlert(text, -1, -1);
+        ToastHint = "Your city is growing — keep it up!";
+        ToastBackground = SuccessBackground;
+        ToastBorder = SuccessBorder;
+    }
+
+    private void OnAlert(string text, int x, int y)
+    {
+        ToastText = text;
+        _toastTarget = (x, y);
+        ToastHint = x >= 0 ? "Click to see where it happened" : "";
+        ToastBackground = AlertBackground;
+        ToastBorder = AlertBorder;
+        _toastRemaining = ToastSeconds;
+        IsToastVisible = true;
+    }
+
+    /// <summary>Clicking the pop-up shows the place where it happened.</summary>
+    [RelayCommand]
+    private void ShowToastTarget()
+    {
+        IsToastVisible = false;
+        if (_toastTarget.X < 0) return; // e.g. level-up: nothing to show on the map
+        SelectedBuilding = City.At(_toastTarget.X, _toastTarget.Y);
+        FocusRequested?.Invoke(_toastTarget.X, _toastTarget.Y);
+    }
+
+    [RelayCommand]
+    private void DismissToast() => IsToastVisible = false;
+
+    // ------------------------------------------------------------------ ruins
+
+    [ObservableProperty] private bool _isRuinSelected;
+    [ObservableProperty] private bool _canRebuild;
+    [ObservableProperty] private string _rebuildText = "";
+
+    [RelayCommand]
+    private void Rebuild()
+    {
+        if (SelectedBuilding is not { } ruin) return;
+        var house = City.TryRebuild(ruin, out var error);
+        if (house == null)
+        {
+            Log(error!);
+            return;
+        }
+
+        Log($"🏠 The ruins at ({house.X},{house.Y}) were cleared into an empty lot.");
+        SelectedBuilding = house;
+    }
+
+    /// <summary>Overlay actually displayed: picking a service tool shows its coverage automatically.</summary>
+    public OverlayMode EffectiveOverlay => SelectedTool.BuildType switch
+    {
+        BuildingType.PoliceStation => OverlayMode.Police,
+        BuildingType.FireStation => OverlayMode.Fire,
+        BuildingType.PowerPlant or BuildingType.WaterPump => OverlayMode.Utilities,
+        _ when StationFocus?.Station.Type == BuildingType.PoliceStation => OverlayMode.Police,
+        _ when StationFocus?.Station.Type == BuildingType.FireStation => OverlayMode.Fire,
+        _ => (OverlayMode)OverlayIndex
+    };
+
+    /// <summary>Coverage of the selected police / fire station, highlighted on the map.</summary>
+    public StationFocus? StationFocus { get; private set; }
+
+    partial void OnSelectedToolChanged(ToolItem value)
+    {
+        foreach (var t in Tools) t.IsSelected = t == value;
+        RoadStart = null;
+        RedrawRequested?.Invoke();
+    }
+
+    partial void OnRoadStartChanged((int X, int Y)? value) => RedrawRequested?.Invoke();
+
+    partial void OnIntersectionTypeIndexChanged(int value)
+    {
+        IsTwoWayStop = value == (int)IntersectionControl.TwoWayStop;
+        IsTrafficLight = value == (int)IntersectionControl.TrafficLight;
+        ApplyIntersection();
+    }
+
+    partial void OnStopAxisIndexChanged(int value) => ApplyIntersection();
+    partial void OnGreenNSChanged(decimal? value) => ApplyIntersection();
+    partial void OnGreenEWChanged(decimal? value) => ApplyIntersection();
+    partial void OnYellowChanged(decimal? value) => ApplyIntersection();
+
+    /// <summary>Writes the inspector values into the selected intersection.</summary>
+    private void ApplyIntersection()
+    {
+        if (_loadingIntersection || !IsIntersectionSelected || SelectedBuilding is not { } b) return;
+        var s = City.GetOrCreateIntersection(b.X, b.Y);
+        s.Control = (IntersectionControl)IntersectionTypeIndex;
+        s.StopAxis = (Axis)StopAxisIndex;
+        s.GreenNS = (double)Math.Clamp(GreenNS ?? 6, 1, 120);
+        s.GreenEW = (double)Math.Clamp(GreenEW ?? 6, 1, 120);
+        s.Yellow = (double)Math.Clamp(Yellow ?? 2, 0.5m, 10);
+        UpdateIntersectionStatus();
+        RedrawRequested?.Invoke();
+    }
+
+    private void UpdateIntersectionStatus()
+    {
+        if (!IsIntersectionSelected || SelectedBuilding is not { } b) return;
+        var waiting = City.Traffic.WaitingAt((b.X, b.Y));
+        var s = City.ControlAt(b.X, b.Y);
+        var clock = City.Traffic.Clock;
+        IntersectionStatus = s?.Control switch
+        {
+            IntersectionControl.TrafficLight =>
+                $"North–South: {s.LightFor(Axis.NorthSouth, clock)} ({s.SecondsToChange(Axis.NorthSouth, clock):0}s)\n" +
+                $"East–West: {s.LightFor(Axis.EastWest, clock)} ({s.SecondsToChange(Axis.EastWest, clock):0}s)\n" +
+                $"Full cycle: {s.Cycle:0}s (includes {IntersectionSettings.AllRed:0}s all-red per change) · {waiting} waiting",
+            IntersectionControl.FourWayStop => $"Every car stops, then goes in arrival order. {waiting} waiting.",
+            IntersectionControl.TwoWayStop => $"{(s.StopAxis == Axis.NorthSouth ? "North–South" : "East–West")} traffic stops and yields. {waiting} waiting.",
+            _ => $"Cars cross when the intersection is clear. {waiting} waiting."
+        };
+    }
+    partial void OnOverlayIndexChanged(int value) => RedrawRequested?.Invoke();
+    /// <summary>Index of the tab shown in the right side bar (0 = Inspector).</summary>
+    [ObservableProperty] private int _sideTabIndex;
+
+    private const int InspectorTab = 0;
+
+    partial void OnSelectedBuildingChanged(Building? value)
+    {
+        if (value != null) SideTabIndex = InspectorTab;
+        RefreshSelection();
+    }
+
+    private void OnTick(object? sender, EventArgs e)
+    {
+        if (IsToastVisible)
+        {
+            _toastRemaining -= _timer.Interval.TotalSeconds;
+            if (_toastRemaining <= 0) IsToastVisible = false;
+        }
+
+        if (IsStartScreenVisible) return; // nothing runs on the start screen
+
+        _sinceAutoSave += _timer.Interval.TotalSeconds;
+        if (_sinceAutoSave >= AutoSaveIntervalSeconds) AutoSave();
+
+        if (Speed <= 0) return;
+        var dt = _timer.Interval.TotalSeconds * Speed;
+
+        City.Tick(dt);
+        City.Traffic.Update(dt);
+        if (City.Traffic.Cars.Count > 0) RedrawRequested?.Invoke();
+        UpdateIntersectionStatus();
+        foreach (var sl in Slots) sl.Update();
+        if (City.AnyProducing || City.AnyCooldown || City.AnyBurning) RedrawRequested?.Invoke();
+        if (IsRuinSelected) RefreshSelection(); // live "cleared in" countdown
+
+        // Keep the cooldown countdown of the selected house live.
+        if (IsHouseSelected && SelectedBuilding != null && City.CooldownLeft(SelectedBuilding) > 0)
+            RefreshSelection();
+
+        DayProgressValue = City.DayProgress * 100;
+        ClockText = City.ClockText;
+        DateText = City.DateText;
+    }
+
+    // -------------------------------------------------------------------- bank
+
+    [ObservableProperty] private string _bankSummary = "";
+    [ObservableProperty] private string _loanText = "";
+    [ObservableProperty] private string _investText = "";
+    [ObservableProperty] private string _netWorthText = "";
+
+    public string LoanRateText => $"{City.LoanRatePerDay:P1} per day";
+    public string InvestRateText => $"{City.InvestmentRatePerDay:P1} per day";
+
+    private void UpdateBank()
+    {
+        LoanText = City.Loan == 0
+            ? $"No loan. You can borrow up to ${City.AvailableCredit:N0}."
+            : $"Owed: ${City.Loan:N0} · interest ${City.DailyLoanInterest:N0}/day\nCan still borrow ${City.AvailableCredit:N0} (limit ${City.CreditLimit:N0})";
+        InvestText = City.Invested == 0
+            ? $"Nothing invested. Minimum ${City.MinInvestment:N0}."
+            : $"Invested: ${City.Invested:N0} · earning ${City.DailyInvestmentInterest:N0}/day";
+        NetWorthText = $"${City.NetWorth:N0}";
+        BankSummary = $"Interest so far: earned ${City.TotalInterestEarned:N0} · paid ${City.TotalInterestPaid:N0}\n" +
+                      "Interest is settled every day at midnight, with taxes and upkeep.\n" +
+                      "The credit limit grows with your population and buildings.";
+    }
+
+    // ------------------------------------------------------------ bank dialog
+
+    private BankOperation _bankOperation;
+    [ObservableProperty] private bool _isBankDialogOpen;
+    [ObservableProperty] private string _bankDialogTitle = "";
+    [ObservableProperty] private string _bankDialogInfo = "";
+    [ObservableProperty] private string _bankDialogConfirmText = "";
+    [ObservableProperty] private decimal? _bankDialogAmount;
+    [ObservableProperty] private string _bankDialogPreview = "";
+    [ObservableProperty] private string _bankDialogError = "";
+    [ObservableProperty] private bool _canConfirmBank;
+
+    private long DialogAmount => (long)Math.Max(0, Math.Round(BankDialogAmount ?? 0));
+
+    private long MaxFor(BankOperation op) => op switch
+    {
+        BankOperation.Borrow => City.AvailableCredit,
+        BankOperation.Repay => Math.Min(City.Loan, Math.Max(0, City.Money)),
+        BankOperation.Invest => Math.Max(0, City.Money),
+        _ => City.Invested
+    };
+
+    private void OpenBankDialog(BankOperation op)
+    {
+        _bankOperation = op;
+        var max = MaxFor(op);
+        (BankDialogTitle, BankDialogConfirmText) = op switch
+        {
+            BankOperation.Borrow => ("💳 How much do you want to borrow?", "Borrow"),
+            BankOperation.Repay => ("💳 How much do you want to repay?", "Repay"),
+            BankOperation.Invest => ("📈 How much do you want to invest?", "Invest"),
+            _ => ("📈 How much do you want to withdraw?", "Withdraw")
+        };
+
+        // Sensible starting amount: repay / withdraw everything, borrow / invest a round 5,000.
+        var start = op is BankOperation.Repay or BankOperation.Withdraw ? max : Math.Min(5000, max);
+        BankDialogAmount = start;
+        IsBankDialogOpen = true;
+        ValidateBankDialog();
+    }
+
+    private void ValidateBankDialog()
+    {
+        if (!IsBankDialogOpen) return;
+        var op = _bankOperation;
+        var amount = DialogAmount;
+        var max = MaxFor(op);
+
+        BankDialogInfo = op switch
+        {
+            BankOperation.Borrow =>
+                $"Interest: {City.LoanRatePerDay:P1} per day. You can borrow up to ${max:N0} (credit limit ${City.CreditLimit:N0}, already owed ${City.Loan:N0}).",
+            BankOperation.Repay =>
+                $"You owe ${City.Loan:N0} and have ${City.Money:N0} in cash.",
+            BankOperation.Invest =>
+                $"Earns {City.InvestmentRatePerDay:P1} per day. Minimum ${City.MinInvestment:N0}. Cash available: ${City.Money:N0}.",
+            _ => $"You have ${City.Invested:N0} invested."
+        };
+
+        BankDialogPreview = op switch
+        {
+            BankOperation.Borrow => $"You will pay ${(long)Math.Ceiling((City.Loan + amount) * City.LoanRatePerDay):N0}/day in interest (now ${City.DailyLoanInterest:N0}).",
+            BankOperation.Repay => $"Interest drops to ${(long)Math.Ceiling(Math.Max(0, City.Loan - amount) * City.LoanRatePerDay):N0}/day (now ${City.DailyLoanInterest:N0}).",
+            BankOperation.Invest => $"You will earn ${(long)Math.Floor((City.Invested + amount) * City.InvestmentRatePerDay):N0}/day (now ${City.DailyInvestmentInterest:N0}).",
+            _ => $"You will earn ${(long)Math.Floor(Math.Max(0, City.Invested - amount) * City.InvestmentRatePerDay):N0}/day (now ${City.DailyInvestmentInterest:N0})."
+        };
+
+        var error = op switch
+        {
+            BankOperation.Borrow => City.CheckLoan(amount),
+            BankOperation.Repay => City.CheckRepay(amount),
+            BankOperation.Invest => City.CheckInvest(amount),
+            _ => City.CheckWithdraw(amount)
+        };
+        BankDialogError = error ?? "";
+        CanConfirmBank = error == null;
+    }
+
+    partial void OnBankDialogAmountChanged(decimal? value) => ValidateBankDialog();
+
+    [RelayCommand]
+    private void SetBankFraction(string fraction)
+    {
+        var max = MaxFor(_bankOperation);
+        var value = fraction == "max" ? max : (long)(max * double.Parse(fraction, System.Globalization.CultureInfo.InvariantCulture));
+        if (fraction != "max") value = value / 100 * 100; // round down to $100
+        BankDialogAmount = value;
+    }
+
+    [RelayCommand]
+    private void ConfirmBank()
+    {
+        var amount = DialogAmount;
+        string? error;
+        var ok = _bankOperation switch
+        {
+            BankOperation.Borrow => City.TryTakeLoan(amount, out error),
+            BankOperation.Repay => City.TryRepay(amount, out error),
+            BankOperation.Invest => City.TryInvest(amount, out error),
+            _ => City.TryWithdraw(amount, out error)
+        };
+
+        if (!ok)
+        {
+            BankDialogError = error!;
+            return;
+        }
+
+        IsBankDialogOpen = false;
+        Log(_bankOperation switch
+        {
+            BankOperation.Borrow => $"🏦 Borrowed ${amount:N0} from the bank.",
+            BankOperation.Repay => $"🏦 Repaid ${amount:N0} of the loan.",
+            BankOperation.Invest => $"🏦 Invested ${amount:N0}.",
+            _ => $"🏦 Withdrew ${amount:N0} from investments."
+        });
+    }
+
+    [RelayCommand]
+    private void CancelBank() => IsBankDialogOpen = false;
+
+    [RelayCommand]
+    private void TakeLoan() => OpenBankDialog(BankOperation.Borrow);
+
+    [RelayCommand]
+    private void Repay() => OpenBankDialog(BankOperation.Repay);
+
+    [RelayCommand]
+    private void Invest() => OpenBankDialog(BankOperation.Invest);
+
+    [RelayCommand]
+    private void Withdraw() => OpenBankDialog(BankOperation.Withdraw);
+
+    // --------------------------------------------------------------- finances
+
+    [ObservableProperty] private bool _isFinanceVisible;
+    [ObservableProperty] private string _financeCash = "";
+    [ObservableProperty] private string _financeNetWorth = "";
+    [ObservableProperty] private string _financeLoan = "";
+    [ObservableProperty] private string _financeInvested = "";
+    [ObservableProperty] private FinanceCell _financeExpectedProfit = FinanceCell.Empty;
+    [ObservableProperty] private IReadOnlyList<FinanceDay>? _financeChartDays;
+    public ObservableCollection<FinanceRowViewModel> FinanceRows { get; } = new();
+
+    [RelayCommand]
+    private void OpenFinances()
+    {
+        IsFinanceVisible = true;
+        RefreshFinances();
+    }
+
+    [RelayCommand]
+    private void CloseFinances() => IsFinanceVisible = false;
+
+    private static readonly IBrush TotalRowBrush = new SolidColorBrush(Color.FromArgb(30, 255, 255, 255));
+    private static readonly IBrush ResultRowBrush = new SolidColorBrush(Color.FromArgb(55, 90, 140, 220));
+
+    private void RefreshFinances()
+    {
+        if (!IsFinanceVisible) return;
+        var f = City.Finance;
+
+        FinanceCash = $"${City.Money:N0}";
+        FinanceNetWorth = $"${City.NetWorth:N0}";
+        FinanceLoan = $"${City.Loan:N0}";
+        FinanceInvested = $"${City.Invested:N0}";
+
+        FinanceRowViewModel Line(string name, Func<FinanceCategory, bool> include, bool total = false, IBrush? bg = null,
+            bool withExpected = true)
+        {
+            var cats = Enum.GetValues<FinanceCategory>().Where(include).ToList();
+            long? expected = null;
+            if (withExpected)
+            {
+                var values = cats.Select(City.ExpectedPerDay).Where(v => v != null).ToList();
+                if (values.Count > 0) expected = values.Sum(v => v!.Value);
+            }
+
+            return new FinanceRowViewModel
+            {
+                Name = name,
+                IsTotal = total,
+                Background = bg ?? Brushes.Transparent,
+                Expected = FinanceCell.Of(expected),
+                Yesterday = FinanceCell.Of(f.Yesterday == null ? null : cats.Sum(c => f.Yesterday.Get(c))),
+                Week = FinanceCell.Of(cats.Sum(c => f.LastDays(c, 7))),
+                AllTime = FinanceCell.Of(cats.Sum(c => f.AllTime.GetValueOrDefault(c)))
+            };
+        }
+
+        bool In(FinanceCategory c, FinanceGroup g) => FinanceInfo.GroupOf(c) == g;
+
+        FinanceRows.Clear();
+        foreach (var (group, title, totalName) in new[]
+                 {
+                     (FinanceGroup.Income, "INCOME", "Total income"),
+                     (FinanceGroup.Expenses, "EXPENSES", "Total expenses"),
+                 })
+        {
+            FinanceRows.Add(new FinanceRowViewModel { Name = title, IsHeader = true });
+            foreach (var c in Enum.GetValues<FinanceCategory>().Where(c => In(c, group)))
+                FinanceRows.Add(Line(FinanceInfo.NameOf(c), x => x == c));
+            FinanceRows.Add(Line(totalName, c => In(c, group), true, TotalRowBrush));
+        }
+
+        var result = Line("NET RESULT (income − expenses)", c => !In(c, FinanceGroup.Bank), true, ResultRowBrush);
+        FinanceRows.Add(result);
+        FinanceExpectedProfit = result.Expected;
+
+        FinanceRows.Add(new FinanceRowViewModel { Name = "BANK TRANSFERS (cash moved, not profit)", IsHeader = true });
+        foreach (var c in Enum.GetValues<FinanceCategory>().Where(c => In(c, FinanceGroup.Bank)))
+            FinanceRows.Add(Line(FinanceInfo.NameOf(c), x => x == c, withExpected: false));
+        FinanceRows.Add(Line("Net bank transfers", c => In(c, FinanceGroup.Bank), true, TotalRowBrush, false));
+        FinanceRows.Add(Line("CASH CHANGE (result + transfers)", _ => true, true, ResultRowBrush));
+
+        // Chart: last 30 finished days.
+        FinanceChartDays = f.History.TakeLast(30).Select(d =>
+        {
+            var month = d.Day / City.DaysPerMonth;
+            return new FinanceDay($"{d.Day % City.DaysPerMonth + 1}/{month % 12 + 1}", d.Income, d.Expenses);
+        }).ToList();
+    }
+
+    private void OnCityChanged()
+    {
+        RefreshFinances();
+        UpdateBank();
+        ValidateBankDialog(); // limits change as money changes
+        MoneyText = $"${City.Money:N0}";
+        MoneyBrush = City.Money < 0 ? Brushes.OrangeRed : Brushes.LightGreen;
+        PopulationText = $"{City.Population:N0}";
+        DateText = City.DateText;
+        PowerText = $"{City.PowerUsed}/{City.PowerSupply} MW";
+        PowerBrush = City.PowerDemand > City.PowerSupply ? Brushes.OrangeRed : Brushes.Gold;
+        WaterText = $"{City.WaterUsed}/{City.WaterSupply} kL";
+        WaterBrush = City.WaterDemand > City.WaterSupply ? Brushes.OrangeRed : Brushes.DeepSkyBlue;
+        StorageText = $"{City.StoredItems}/{City.WarehouseCapacity}";
+        StorageBrush = City.WarehouseCapacity > 0 && City.StoredItems >= City.WarehouseCapacity ? Brushes.OrangeRed : Brushes.BurlyWood;
+        var balance = City.LastIncome - City.LastExpenses;
+        BalanceText = $"+${City.LastIncome:N0} −${City.LastExpenses:N0} = {(balance >= 0 ? "+" : "−")}${Math.Abs(balance):N0}";
+
+        // Level & XP
+        var level = City.Level;
+        LevelText = $"Level {level}";
+        var from = City.XpForLevel(level);
+        var to = City.XpForLevel(level + 1);
+        XpProgress = level >= City.MaxLevel ? 100 : 100.0 * (City.Xp - from) / Math.Max(1, to - from);
+        XpText = level >= City.MaxLevel ? $"{City.Xp:N0} XP (max level)" : $"{City.Xp - from:N0} / {to - from:N0} XP";
+        foreach (var t in Tools)
+        {
+            t.IsLocked = level < t.UnlockLevel;
+            if (t.BuildType is { } bt && FactoryCatalog.IsFactory(bt))
+            {
+                var info = FactoryCatalog.Info(bt);
+                var built = City.CountOf(bt);
+                var allowed = info.MaxCount(level);
+                t.CountText = $"{built} / {allowed} built" +
+                              (built >= allowed && info.NextLevelForMore(level) is { } next ? $" · +1 at level {next}" : "");
+                t.CountBrush = built >= allowed ? Brushes.Orange : Brushes.LightGreen;
+            }
+            else if (t.BuildType == BuildingType.Warehouse)
+            {
+                var built = City.CountOf(BuildingType.Warehouse);
+                t.CountText = $"{built} / 1 built";
+                t.CountBrush = built >= 1 ? Brushes.Orange : Brushes.LightGreen;
+            }
+        }
+
+        // Warehouse: items already unlocked, plus anything in stock (e.g. special items).
+        Stock.Clear();
+        foreach (var item in ItemResolver.All.Where(i => City.Count(i) > 0 || (i is not SpecialItem && i.UnlockLevel <= level)))
+        {
+            var it = item;
+            Stock.Add(new StockViewModel(it, City.Count(it), () => City.TrySell(it)));
+        }
+
+        if (SelectedBuilding != null && !City.Buildings.Contains(SelectedBuilding))
+            SelectedBuilding = null;
+        else
+            RefreshSelection();
+
+        RedrawRequested?.Invoke();
+    }
+
+    private void RefreshSelection()
+    {
+        var b = SelectedBuilding;
+        ProductOptions.Clear();
+        Slots.Clear();
+        IsFactorySelected = b?.IsFactory == true;
+        IsHouseSelected = b?.Type == BuildingType.House;
+        // The request stays secret while the residents settle in (cooldown).
+        // Warehouses always show the special items for their next level.
+        var revealed = b is { Type: BuildingType.House } && City.CooldownLeft(b) <= 0;
+        IEnumerable<(IItem Item, int Quantity)> needed =
+            revealed ? b!.UpgradeRequest
+            : b is { Type: BuildingType.Warehouse } && b.Level < WarehouseLevels.MaxLevel ? WarehouseLevels.UpgradeItems(b.Level + 1)
+            : Array.Empty<(IItem, int)>();
+        var request = needed.Select(r => new RequestItemViewModel(r.Item, r.Quantity, City.Count(r.Item))).ToList();
+        // Rebuild only when something changed (this runs every frame while a house cools down).
+        if (!request.Select(r => r.Text).SequenceEqual(HouseRequest.Select(r => r.Text)))
+        {
+            HouseRequest.Clear();
+            foreach (var r in request) HouseRequest.Add(r);
+        }
+
+        HasHouseRequest = HouseRequest.Count > 0;
+        CanReroll = b != null && IsHouseSelected && City.CheckReroll(b) == null;
+        ShowReroll = b != null && IsHouseSelected && b.Level < HouseLevels.MaxLevel && City.CooldownLeft(b) <= 0;
+        RerollText = b != null && IsHouseSelected ? $"🔄 New request (${City.RerollCost(b):N0})" : "";
+        IsUpgradableSelected = b?.IsUpgradable == true;
+        if (b is { Type: BuildingType.PoliceStation or BuildingType.FireStation })
+        {
+            var coverage = City.CoverageOf(b);
+            StationFocus = new StationFocus(b, coverage, City.HousesCoveredBy(b));
+        }
+        else StationFocus = null;
+        UpgradeButtonText = b != null && b.IsUpgradable && b.Type != BuildingType.House && b.Level < b.MaxLevel
+            ? $"⬆ Upgrade to Lv {b.Level + 1} (${FacilityLevels.UpgradeCost(b.Def, b.Level + 1):N0})"
+            : b is { Type: BuildingType.House, Level: 0 } ? "🏠 Build the house"
+            : "⬆ Upgrade";
+        IsRuinSelected = b?.Type == BuildingType.Ruin;
+        CanRebuild = b != null && IsRuinSelected && City.CheckRebuild(b) == null;
+        RebuildText = $"🔨 Clear into a lot (${City.RebuildCost})";
+        IsIntersectionSelected = b != null && City.IsIntersection(b.X, b.Y);
+        if (IsIntersectionSelected)
+        {
+            _loadingIntersection = true;
+            var s = City.GetOrCreateIntersection(b!.X, b.Y);
+            IntersectionTypeIndex = (int)s.Control;
+            StopAxisIndex = (int)s.StopAxis;
+            GreenNS = (decimal)s.GreenNS;
+            GreenEW = (decimal)s.GreenEW;
+            Yellow = (decimal)s.Yellow;
+            _loadingIntersection = false;
+            UpdateIntersectionStatus();
+        }
+
+        if (b == null)
+        {
+            SelectedInfo = "Click a construction with the Select tool to inspect it.";
+            CanUpgrade = false;
+            CanDemolish = false;
+            UpgradeHint = "";
+            return;
+        }
+
+        SelectedInfo = City.Describe(b);
+        CanDemolish = City.CheckDemolish(b) == null;
+        var upgradeError = IsUpgradableSelected ? City.CheckUpgrade(b) : "";
+        CanUpgrade = upgradeError == null;
+        UpgradeHint = !IsUpgradableSelected ? "" : upgradeError ?? "Ready to upgrade!";
+
+        if (b.IsFactory)
+        {
+            var factory = b.Factory!;
+            ProduceHint = !factory.HasFreeSpace ? "The queue is full — send ready items or add a queue slot to order more." : "";
+            foreach (var item in factory.Items)
+            {
+                var it = item;
+                // The "queue is full" reason is shown once above the grid instead of on every item.
+                ProductOptions.Add(new ProductOptionViewModel(it, City.CheckOrder(b, it), City.Level < it.UnlockLevel,
+                    () => Order(b, it), showHint: factory.HasFreeSpace));
+            }
+
+            var sendError = City.CheckSend(b);
+            CanSend = sendError == null;
+            for (var i = 0; i < factory.QueueSize; i++)
+            {
+                var slot = i < factory.Queue.Count ? factory.Queue[i] : null;
+                var state = slot == null ? SlotState.Free : factory.StateOf(slot);
+                Slots.Add(new SlotViewModel(i, slot, state, CanSend, () => { if (slot != null) SendSlot(b, slot); }));
+            }
+
+            var producing = factory.Queue.Count(sl => factory.StateOf(sl) == SlotState.Producing);
+            var waiting = factory.Queue.Count(sl => factory.StateOf(sl) == SlotState.Waiting);
+            ReadyText = (factory.ProducesInParallel ? "Parallel: all slots work at once · " : "Sequential: one item at a time · ") +
+                        $"{factory.FreeSpace} free · {producing} producing" + (waiting > 0 ? $" · {waiting} waiting" : "") +
+                        $" · {factory.ReadyCount} ready";
+            SendHint = factory.ReadyCount == 0 ? ""
+                : !factory.HasFreeSpace && !factory.IsProducing ? (sendError ?? "The queue is full of ready items — send them!")
+                : sendError ?? "";
+
+            var expandError = City.CheckExpandQueue(b);
+            CanExpandQueue = expandError == null;
+            ExpandQueueText = factory.CanExpand
+                ? $"➕ Add a queue slot ({factory.QueueSize} → {factory.QueueSize + 1}) for ${factory.ExpandPrice:N0}"
+                : $"Queue at maximum ({Factory.MaxQueueSize} slots)";
+            ExpandQueueHint = factory.CanExpand ? expandError ?? "" : "";
+        }
+
+        RedrawRequested?.Invoke();
+    }
+
+    private void Order(Building factory, IItem item)
+    {
+        if (!City.TryOrder(factory, item, out var error))
+            Log(error!);
+    }
+
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasProduceHint))] private string _produceHint = "";
+    public bool HasProduceHint => ProduceHint.Length > 0;
+
+    [ObservableProperty] private bool _canExpandQueue;
+    [ObservableProperty] private string _expandQueueText = "";
+    [ObservableProperty] private string _expandQueueHint = "";
+
+    [RelayCommand]
+    private void ExpandQueue()
+    {
+        if (SelectedBuilding is not { Factory: { } f } b) return;
+        if (City.TryExpandQueue(b, out var error)) Log($"➕ {f.Name} now has {f.QueueSize} queue slots.");
+        else Log(error!);
+    }
+
+    // Level & XP (top bar)
+    [ObservableProperty] private string _levelText = "";
+    [ObservableProperty] private string _xpText = "";
+    [ObservableProperty] private double _xpProgress;
+
+    public void Log(string message)
+    {
+        Messages.Insert(0, $"[{City.DateText}] {message}");
+        while (Messages.Count > 60) Messages.RemoveAt(Messages.Count - 1);
+    }
+
+    /// <summary>Called by the map when the user clicks (or drags over) a tile.</summary>
+    public void HandleTileAction(int x, int y, bool isDrag)
+    {
+        switch (SelectedTool.Kind)
+        {
+            case ToolKind.Select:
+                if (!isDrag)
+                {
+                    SelectedBuilding = City.At(x, y);
+                    // Clicking the already selected building should also bring the inspector back.
+                    if (SelectedBuilding != null) SideTabIndex = InspectorTab;
+                }
+                break;
+
+            case ToolKind.Bulldoze:
+            {
+                var b = City.At(x, y);
+                if (b == null) break;
+                if (!City.TryDemolish(b, out var error) && !isDrag)
+                    Log(error!);
+                break;
+            }
+
+            case ToolKind.Build when SelectedTool.BuildType == BuildingType.Road:
+                if (!isDrag) HandleRoadClick(x, y);
+                break;
+
+            case ToolKind.Build when SelectedTool.BuildType is { } type:
+            {
+                if (isDrag && City.At(x, y) != null) break;
+                if (!City.TryPlace(type, x, y, out var error))
+                {
+                    if (!isDrag || error!.StartsWith("Not enough"))
+                        LogOnce(error!);
+                }
+
+                break;
+            }
+        }
+    }
+
+    private void LogOnce(string message)
+    {
+        if (Messages.FirstOrDefault()?.EndsWith(message) == true) return;
+        Log(message);
+    }
+
+    /// <summary>Right-click / Esc: closes the bank dialog, cancels a road in progress, then the tool.</summary>
+    public void CancelTool()
+    {
+        if (IsFinanceVisible)
+        {
+            IsFinanceVisible = false;
+            return;
+        }
+
+        if (IsBankDialogOpen)
+        {
+            IsBankDialogOpen = false;
+            return;
+        }
+
+        if (RoadStart != null) RoadStart = null;
+        else SelectedTool = Tools[0];
+    }
+
+    /// <summary>Two-click road building: first click = start tile, second click = end tile.</summary>
+    private void HandleRoadClick(int x, int y)
+    {
+        if (RoadStart is not { } start)
+        {
+            if (City.At(x, y) is { } b && b.Type != BuildingType.Road)
+            {
+                LogOnce("A road can't start on a building");
+                return;
+            }
+
+            RoadStart = (x, y);
+            return;
+        }
+
+        var path = City.PlanRoad(start, (x, y));
+        var tiles = path == null ? 0 : City.NewRoadTiles(path);
+        if (City.TryBuildRoad(path, out var error))
+        {
+            Log($"🛣 Built {tiles} road tile(s) for ${tiles * Defs.Get(BuildingType.Road).Cost:N0}.");
+            RoadStart = null;
+        }
+        else LogOnce(error!);
+    }
+
+    // ------------------------------------------------------------ save / load
+
+    public string SaveToJson() => City.ToSaveData().ToJson();
+
+    public void LoadFromJson(string json)
+    {
+        var data = SaveData.FromJson(json);
+        SelectedBuilding = null;
+        City.Restore(data);
+        Log("📂 Game loaded.");
+        CatchUpOfflineTime(data.SavedAtUtc);
+    }
+
+    /// <summary>Idle progress: simulate the real time that passed since the save.</summary>
+    private void CatchUpOfflineTime(DateTime? savedAtUtc)
+    {
+        if (savedAtUtc is not { } saved) return;
+        var elapsed = DateTime.UtcNow - saved;
+        if (elapsed < TimeSpan.FromSeconds(2)) return;
+
+        var report = City.SimulateOffline(elapsed);
+        OfflineSummary = report.ToText();
+        IsOfflineSummaryVisible = true;
+        Log($"⏰ While you were away ({OfflineReport.FormatRealTime(report.Elapsed)}): {report.Days} day(s) passed, " +
+            $"balance {(report.MoneyAfter - report.MoneyBefore >= 0 ? "+" : "-")}${Math.Abs(report.MoneyAfter - report.MoneyBefore):N0}, " +
+            $"{report.Produced.Values.Sum()} product(s) finished.");
+    }
+
+    [RelayCommand]
+    private void DismissOfflineSummary() => IsOfflineSummaryVisible = false;
+
+    /// <summary>Saves the current city to its file in the profile folder. Returns false on failure.</summary>
+    public bool AutoSave()
+    {
+        _sinceAutoSave = 0;
+        if (CurrentSavePath == null) return false;
+        try
+        {
+            SaveManager.Write(CurrentSavePath, SaveToJson());
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Log($"Saving failed: {ex.Message}");
+            return false;
+        }
+    }
+
+    // ---------------------------------------------------------------- commands
+
+    [RelayCommand]
+    private void SetSpeed(string value) => Speed = int.Parse(value);
+
+    [RelayCommand]
+    private void Reroll()
+    {
+        if (SelectedBuilding is not { } house) return;
+        if (City.TryReroll(house, out var error))
+            Log($"🔄 New request: {HouseLevels.ItemsText(house.UpgradeRequest)}.");
+        else
+            Log(error!);
+    }
+
+    /// <summary>Items the selected house needs for its next level (all of them, with stock).</summary>
+    public ObservableCollection<RequestItemViewModel> HouseRequest { get; } = new();
+    [ObservableProperty] private bool _hasHouseRequest;
+
+    [ObservableProperty] private bool _canReroll;
+    [ObservableProperty] private bool _showReroll;
+    [ObservableProperty] private string _rerollText = "";
+
+    [RelayCommand]
+    private void Upgrade()
+    {
+        if (SelectedBuilding == null) return;
+        var b = SelectedBuilding;
+        if (City.TryUpgrade(b, out var error))
+            Log(b.Type == BuildingType.House
+                ? $"🏠 House upgraded to {HouseLevels.Names[b.Level]} (Lv {b.Level})!"
+                : $"⬆ {b.Def.Name} upgraded to {FacilityLevels.Names[b.Level]} (Lv {b.Level})!");
+        else
+            Log(error!);
+    }
+
+    [RelayCommand]
+    private void Demolish()
+    {
+        if (SelectedBuilding == null) return;
+        if (!City.TryDemolish(SelectedBuilding, out var error))
+            Log(error!);
+    }
+
+    private void SendSlot(Building factory, ProductionSlot slot)
+    {
+        var name = slot.Item.Name;
+        if (City.SendToWarehouse(factory, out var error, slot) > 0)
+            Log($"🚚 {name} sent to the warehouse.");
+        if (error != null) Log(error);
+    }
+
+    [RelayCommand]
+    private void SendToWarehouse()
+    {
+        if (SelectedBuilding == null) return;
+        var sent = City.SendToWarehouse(SelectedBuilding, out var error);
+        if (sent > 0) Log($"🚚 {sent} product(s) sent to the warehouse.");
+        if (error != null) Log(error);
+    }
+
+    [RelayCommand]
+    private void SendAllToWarehouse()
+    {
+        var sent = City.SendAllToWarehouse(out var error);
+        Log(sent > 0 ? $"🚚 {sent} product(s) sent to the warehouse." : error ?? "No products ready.");
+        if (sent > 0 && error != null) Log(error);
+    }
+}
+
+public static class BuildingColors
+{
+    public static Color For(BuildingType type) => type switch
+    {
+        BuildingType.Road => Color.FromRgb(90, 90, 95),
+        BuildingType.House => Color.FromRgb(230, 170, 90),
+        BuildingType.MaterialsFactory => Color.FromRgb(120, 130, 145),
+        BuildingType.SuppliesFactory => Color.FromRgb(170, 110, 70),
+        BuildingType.ToolsFactory => Color.FromRgb(200, 130, 50),
+        BuildingType.FarmFactory => Color.FromRgb(120, 170, 80),
+        BuildingType.FurnitureFactory => Color.FromRgb(150, 95, 60),
+        BuildingType.GardeningFactory => Color.FromRgb(60, 150, 90),
+        BuildingType.FoodFactory => Color.FromRgb(230, 150, 170),
+        BuildingType.ClothingFactory => Color.FromRgb(190, 110, 170),
+        BuildingType.FastFoodFactory => Color.FromRgb(230, 80, 60),
+        BuildingType.AppliancesFactory => Color.FromRgb(90, 140, 200),
+        BuildingType.Warehouse => Color.FromRgb(170, 140, 100),
+        BuildingType.PowerPlant => Color.FromRgb(230, 200, 40),
+        BuildingType.WaterPump => Color.FromRgb(60, 150, 230),
+        BuildingType.PoliceStation => Color.FromRgb(50, 80, 200),
+        BuildingType.FireStation => Color.FromRgb(210, 50, 40),
+        _ => Colors.Gray
+    };
+}

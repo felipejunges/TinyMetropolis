@@ -1,0 +1,77 @@
+using System;
+using System.Collections.Generic;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace TinyMetropolis.Models;
+
+public sealed class SaveData
+{
+    public int Version { get; set; } = 9;
+    public string? CityName { get; set; }
+
+    // Summary shown on the start screen (not needed to restore the game).
+    public int Population { get; set; }
+    public string? DateText { get; set; }
+
+    /// <summary>Real-world moment of the save, used to compute offline progress.</summary>
+    public DateTime? SavedAtUtc { get; set; }
+    public long Money { get; set; }
+    /// <summary>Elapsed game time in days.</summary>
+    public double Time { get; set; }
+    public long LastIncome { get; set; }
+    public long LastExpenses { get; set; }
+    public long Loan { get; set; }
+    public long Invested { get; set; }
+    public long TotalInterestPaid { get; set; }
+    public long TotalInterestEarned { get; set; }
+    public Dictionary<string, int> Inventory { get; set; } = new();
+    public long Xp { get; set; }
+    public List<SavedBuilding> Buildings { get; set; } = new();
+    public DayLedger? FinanceToday { get; set; }
+    public List<DayLedger>? FinanceHistory { get; set; }
+    public Dictionary<FinanceCategory, long>? FinanceAllTime { get; set; }
+    public List<SavedIntersection> Intersections { get; set; } = new();
+
+    private static readonly JsonSerializerOptions Options = new()
+    {
+        WriteIndented = true,
+        Converters = { new JsonStringEnumConverter() }
+    };
+
+    public string ToJson() => JsonSerializer.Serialize(this, Options);
+
+    public static SaveData FromJson(string json) =>
+        JsonSerializer.Deserialize<SaveData>(json, Options) ?? throw new JsonException("Empty save file");
+}
+
+public sealed class SavedBuilding
+{
+    public BuildingType Type { get; set; }
+    public int X { get; set; }
+    public int Y { get; set; }
+    public int Level { get; set; } = 1;
+    public double NextUpgradeTime { get; set; }
+    public Dictionary<string, int>? UpgradeRequest { get; set; }
+    public double ClearTime { get; set; }
+    public bool IsHighway { get; set; }
+    public int QueueSize { get; set; }
+    public List<SavedSlot>? Queue { get; set; }
+}
+
+public sealed class SavedIntersection
+{
+    public int X { get; set; }
+    public int Y { get; set; }
+    public IntersectionControl Control { get; set; }
+    public Axis StopAxis { get; set; }
+    public double GreenNS { get; set; } = 6;
+    public double GreenEW { get; set; } = 6;
+    public double Yellow { get; set; } = 2;
+}
+
+public sealed class SavedSlot
+{
+    public string? Item { get; set; }
+    public double Remaining { get; set; }
+}

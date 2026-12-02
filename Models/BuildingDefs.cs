@@ -1,0 +1,168 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using TinyMetropolis.Models.Catalog;
+using TinyMetropolis.Models.Items;
+
+namespace TinyMetropolis.Models;
+
+public enum BuildingType
+{
+    Road,
+    House,
+    MaterialsFactory,
+    SuppliesFactory,
+    ToolsFactory,
+    FarmFactory,
+    FurnitureFactory,
+    GardeningFactory,
+    FoodFactory,
+    ClothingFactory,
+    FastFoodFactory,
+    AppliancesFactory,
+    Warehouse,
+    PowerPlant,
+    WaterPump,
+    Ruin,
+    PoliceStation,
+    FireStation
+}
+
+/// <summary>Static data describing a kind of construction.</summary>
+public sealed record BuildingDef(
+    BuildingType Type,
+    string Name,
+    int Width,
+    int Height,
+    int Cost,
+    int Upkeep,
+    int PowerUse,
+    int WaterUse,
+    int PowerOutput,
+    int WaterOutput,
+    int ServiceRange,
+    string Description);
+
+public static class Defs
+{
+    public static readonly IReadOnlyDictionary<BuildingType, BuildingDef> All = Build();
+
+    private static Dictionary<BuildingType, BuildingDef> Build()
+    {
+        var defs = Fixed();
+        // Factories take their price and needs from the factory classes (Models/Factories).
+        foreach (var f in FactoryCatalog.All)
+            defs[f.Type] = new BuildingDef(f.Type, f.Name, 2, 2, f.Price, f.Upkeep, f.PowerUse, f.WaterUse, 0, 0, 0,
+                $"{(f.ProducesInParallel ? "Parallel" : "Sequential")} production. Makes: {string.Join(", ", f.Items.Select(i => i.Name))}.");
+        return defs;
+    }
+
+    private static Dictionary<BuildingType, BuildingDef> Fixed() => new()
+    {
+        [BuildingType.Road] = new(BuildingType.Road, "Road", 1, 1, 10, 1, 0, 0, 0, 0, 0,
+            "Connects constructions. Must touch an existing road."),
+        [BuildingType.House] = new(BuildingType.House, "House", 2, 2, 300, 0, 3, 2, 0, 0, 0,
+            "An empty lot: build the house on it with a few products, then keep upgrading it."),
+        [BuildingType.Warehouse] = new(BuildingType.Warehouse, "Warehouse", 2, 2, 1500, 8, 2, 0, 0, 0, 0,
+            "Stores 40 products. Factories must reach it by road."),
+        [BuildingType.PowerPlant] = new(BuildingType.PowerPlant, "Power Plant", 2, 2, 3000, 15, 0, 0, 60, 0, 0,
+            $"Produces 60 MW of electricity. Costs a base upkeep plus ${UtilityCosts.PerMwUsed:0.##}/day per MW the city uses."),
+        [BuildingType.WaterPump] = new(BuildingType.WaterPump, "Water Pump", 1, 1, 1200, 6, 4, 0, 0, 40, 0,
+            $"Pumps 40 kL of water. Needs electricity. Costs a base upkeep plus ${UtilityCosts.PerKlUsed:0.##}/day per kL used."),
+        [BuildingType.Ruin] = new(BuildingType.Ruin, "Burned Ruins", 2, 2, 0, 0, 0, 0, 0, 0, 0,
+            "What is left after a fire. Rebuild it, bulldoze it, or wait until it is cleared."),
+        [BuildingType.PoliceStation] = new(BuildingType.PoliceStation, "Police Station", 2, 2, 2000, 25, 5, 2, 0, 0, 14,
+            "Protects up to 600 residents in houses up to 14 road tiles away (nearest first)."),
+        [BuildingType.FireStation] = new(BuildingType.FireStation, "Fire Station", 2, 2, 2000, 25, 5, 4, 0, 0, 12,
+            "Protects up to 600 residents in houses up to 12 road tiles away (nearest first)."),
+    };
+
+    public static BuildingDef Get(BuildingType type) => All[type];
+}
+
+public static class HouseLevels
+{
+    public const int MaxLevel = 5;
+
+    /// <summary>House level from which police coverage is required to upgrade.</summary>
+    public const int PoliceRequiredFrom = 4;
+
+    /// <summary>House level from which fire coverage is required to upgrade.</summary>
+    public const int FireRequiredFrom = 5;
+
+    public static readonly string[] Names = { "Empty Lot", "Shack", "Cottage", "Townhouse", "Apartment", "Tower" };
+    public static readonly int[] Residents = { 0, 8, 20, 45, 100, 200 };
+
+    /// <summary>Money needed to reach a level.</summary>
+    public static readonly int[] UpgradeCost = { 0, 0, 400, 1200, 3500, 8000 };
+
+    /// <summary>Approximate total value of the items a house asks for to reach a level.</summary>
+    public static readonly int[] RequestValue = { 0, 20, 60, 250, 700, 1600 };
+
+    /// <summary>How many different items a house asks for to reach a level (min, max).</summary>
+    public static readonly (int Min, int Max)[] RequestKinds = { (0, 0), (1, 1), (1, 2), (2, 2), (2, 3), (3, 3) };
+
+    public static string ItemsText(IEnumerable<(IItem Item, int Quantity)> items) =>
+        string.Join(", ", items.Select(i => $"{i.Quantity} {i.Item.Name}"));
+
+    /// <summary>Game days a house must wait after reaching a level before it can upgrade again.</summary>
+    public static readonly int[] CooldownDays = { 0, 20, 40, 60, 100, 0 };
+
+    public static int PowerUse(int level) => level == 0 ? 0 : 1 + level * 2;
+    public static int WaterUse(int level) => level * 2;
+
+    /// <summary>How much of a police / fire station's capacity a house uses (its residents).</summary>
+    public static int ServiceLoad(int level) => Residents[Math.Clamp(level, 0, MaxLevel)];
+}
+
+/// <summary>Warehouse levels: more capacity, paid with money and special items.</summary>
+public static class WarehouseLevels
+{
+    public const int MaxLevel = 5;
+
+    public static int Capacity(int level) => 40 + 20 * (Math.Clamp(level, 1, MaxLevel) - 1);
+    public static int UpgradeCost(int nextLevel) => 2000 * (nextLevel - 1);
+
+    /// <summary>Special items needed to reach a level: one more of each per level.</summary>
+    public static (IItem Item, int Quantity)[] UpgradeItems(int nextLevel) =>
+        Specials.All.Select(s => (s, nextLevel - 1)).ToArray();
+}
+
+/// <summary>Running cost of power plants and water pumps: base upkeep + a price per unit actually used.</summary>
+public static class UtilityCosts
+{
+    public const double PerMwUsed = 0.5;
+    public const double PerKlUsed = 0.25;
+}
+
+/// <summary>Upgrades of police / fire stations, power plants and water pumps.</summary>
+public static class FacilityLevels
+{
+    public const int MaxLevel = 4;
+
+    public static readonly string[] Names = { "", "Basic", "Improved", "Advanced", "Elite" };
+
+    private static readonly double[] OutputMult = { 0, 1, 1.5, 2.15, 3.0 };
+    private static readonly int[] RangeBonus = { 0, 0, 4, 9, 14 };
+    private static readonly double[] UpkeepMult = { 0, 1, 1.4, 1.9, 2.6 };
+    private static readonly int[] PowerUseBonus = { 0, 0, 1, 2, 3 };
+
+    /// <summary>Police / fire stations: how many residents one station can protect.</summary>
+    private static readonly int[] Capacity = { 0, 600, 1200, 2000, 3200 };
+
+    /// <summary>Price to reach a level, as a multiple of the build price.</summary>
+    private static readonly double[] CostMult = { 0, 0, 1.0, 2.0, 3.5 };
+
+    public static bool IsUpgradable(BuildingType t) =>
+        t is BuildingType.PoliceStation or BuildingType.FireStation or BuildingType.PowerPlant or BuildingType.WaterPump;
+
+    private static int L(int level) => Math.Clamp(level, 1, MaxLevel);
+
+    public static int UpgradeCost(BuildingDef d, int level) => (int)(d.Cost * CostMult[L(level)]);
+    public static int ServiceRange(BuildingDef d, int level) => d.ServiceRange == 0 ? 0 : d.ServiceRange + RangeBonus[L(level)];
+    public static int ServiceCapacity(BuildingDef d, int level) => d.ServiceRange == 0 ? 0 : Capacity[L(level)];
+    public static int PowerOutput(BuildingDef d, int level) => (int)Math.Round(d.PowerOutput * OutputMult[L(level)]);
+    public static int WaterOutput(BuildingDef d, int level) => (int)Math.Round(d.WaterOutput * OutputMult[L(level)]);
+    public static int Upkeep(BuildingDef d, int level) => (int)Math.Round(d.Upkeep * UpkeepMult[L(level)]);
+    public static int PowerUse(BuildingDef d, int level) => d.PowerUse == 0 ? 0 : d.PowerUse + PowerUseBonus[L(level)];
+}

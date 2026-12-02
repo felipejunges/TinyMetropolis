@@ -1,0 +1,118 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using TinyMetropolis.Models.Catalog;
+using TinyMetropolis.Models.Factories;
+
+namespace TinyMetropolis.Models;
+
+public sealed class Building
+{
+    public Building(int id, BuildingDef def, int x, int y, bool isHighway = false)
+    {
+        Id = id;
+        Def = def;
+        X = x;
+        Y = y;
+        IsHighway = isHighway;
+        if (FactoryCatalog.IsFactory(def.Type)) Factory = FactoryCatalog.Create(def.Type);
+        if (def.Type == BuildingType.House) Level = 0; // starts as an empty lot
+    }
+
+    public int Id { get; }
+    public BuildingDef Def { get; }
+    public BuildingType Type => Def.Type;
+    public int X { get; }
+    public int Y { get; }
+    public int Width => Def.Width;
+    public int Height => Def.Height;
+    public bool IsHighway { get; }
+    public int Level { get; set; } = 1;
+
+    /// <summary>Game time (days) until which flames are shown on this construction.</summary>
+    public double BurningUntil { get; set; }
+
+    /// <summary>Ruins only: game time (days) when they are cleared automatically.</summary>
+    public double ClearTime { get; set; }
+
+    /// <summary>Houses: the items this house asks for to reach its next level (random, see City).</summary>
+    public List<(Items.IItem Item, int Quantity)> UpgradeRequest { get; set; } = new();
+
+    /// <summary>Game time (days) when the house may upgrade again.</summary>
+    public double NextUpgradeTime { get; set; }
+
+    /// <summary>Production queue and settings (factories only).</summary>
+    public Factory? Factory { get; }
+
+    public bool IsFactory => Factory != null;
+
+    // ---- State computed by City.Recompute() ----
+    public bool Connected { get; set; }
+    public bool Powered { get; set; }
+    public bool Watered { get; set; }
+    public int PoliceDistance { get; set; } = City.Unreached;
+    public int FireDistance { get; set; } = City.Unreached;
+    public bool PoliceCovered { get; set; }
+    public bool FireCovered { get; set; }
+
+    /// <summary>Houses: within reach of a station, but every station that reaches it is full.</summary>
+    public bool PoliceOverloaded { get; set; }
+    public bool FireOverloaded { get; set; }
+
+    /// <summary>Houses: the station protecting it (null = none).</summary>
+    public Building? PoliceBy { get; set; }
+    public Building? FireBy { get; set; }
+
+    /// <summary>Stations: residents protected right now (out of <see cref="ServiceCapacity"/>).</summary>
+    public int ServiceLoad { get; set; }
+
+    /// <summary>Stations: road tiles actually covered; shrinks below <see cref="ServiceRange"/> when full (-1 = nothing).</summary>
+    public int EffectiveRange { get; set; } = -1;
+
+    /// <summary>Stations: true when houses inside the range were left out because the station is full.</summary>
+    public bool ServiceFull { get; set; }
+
+    public int MaxLevel => Type switch
+    {
+        BuildingType.House => HouseLevels.MaxLevel,
+        BuildingType.Warehouse => WarehouseLevels.MaxLevel,
+        _ => FacilityLevels.IsUpgradable(Type) ? FacilityLevels.MaxLevel : 1
+    };
+
+    public bool IsUpgradable => MaxLevel > 1;
+
+    // Level-dependent stats (houses have their own table; level 1 = the base definition).
+    public int PowerUse => Type == BuildingType.House ? HouseLevels.PowerUse(Level) : FacilityLevels.PowerUse(Def, Level);
+    public int PowerOutput => FacilityLevels.PowerOutput(Def, Level);
+    public int WaterOutput => FacilityLevels.WaterOutput(Def, Level);
+    public int ServiceRange => FacilityLevels.ServiceRange(Def, Level);
+    public int ServiceCapacity => FacilityLevels.ServiceCapacity(Def, Level);
+    /// <summary>Fixed daily upkeep (for power plants and water pumps: the base part).</summary>
+    public int Upkeep => Type == BuildingType.House ? Def.Upkeep : FacilityLevels.Upkeep(Def, Level);
+
+    /// <summary>Power plants / water pumps: how much of this building's output the city uses (set by City).</summary>
+    public double OutputUsed { get; set; }
+
+    /// <summary>Daily cost of the output used (0 for buildings that don't produce power or water).</summary>
+    public double UsageCost => PowerOutput > 0 ? OutputUsed * UtilityCosts.PerMwUsed
+        : WaterOutput > 0 ? OutputUsed * UtilityCosts.PerKlUsed : 0;
+
+    /// <summary>Everything this building costs per day: upkeep + usage.</summary>
+    public int DailyCost => (int)Math.Round(Upkeep + UsageCost);
+    public int WaterUse => Type == BuildingType.House ? HouseLevels.WaterUse(Level) : Def.WaterUse;
+
+    public bool Operational =>
+        Type == BuildingType.Road ||
+        (Connected && (PowerUse == 0 || Powered) && (WaterUse == 0 || Watered));
+
+    public int Residents => Type == BuildingType.House && Operational ? HouseLevels.Residents[Level] : 0;
+
+    public string DisplayName => Type == BuildingType.House
+        ? Level == 0 ? "Empty Lot (House Lv 0)" : $"{HouseLevels.Names[Level]} (House Lv {Level})"
+        : IsHighway ? "Highway"
+        : Type == BuildingType.Warehouse ? $"Warehouse (Lv {Level})"
+        : FacilityLevels.IsUpgradable(Type) ? $"{Def.Name} — {FacilityLevels.Names[Level]} (Lv {Level})"
+        : Def.Name;
+
+    public bool Contains(int x, int y) => x >= X && x < X + Width && y >= Y && y < Y + Height;
+}

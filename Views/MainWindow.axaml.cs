@@ -1,0 +1,79 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
+using TinyMetropolis.ViewModels;
+
+namespace TinyMetropolis.Views;
+
+public partial class MainWindow : Window
+{
+    private static readonly IReadOnlyList<FilePickerFileType> SaveTypes =
+        new[] { new FilePickerFileType("City save") { Patterns = new[] { "*.json" } } };
+
+    public MainWindow()
+    {
+        InitializeComponent();
+    }
+
+    private MainWindowViewModel? Vm => DataContext as MainWindowViewModel;
+
+    protected override void OnDataContextChanged(EventArgs e)
+    {
+        base.OnDataContextChanged(e);
+        if (Vm is { } vm)
+        {
+            Map.Attach(vm);
+            vm.FocusRequested += (x, y) => Map.FocusOn(x, y);
+            vm.PropertyChanged += (_, args) =>
+            {
+                // Put the cursor in the amount box so the user can type right away.
+                if (args.PropertyName == nameof(MainWindowViewModel.IsBankDialogOpen) && vm.IsBankDialogOpen)
+                    Avalonia.Threading.Dispatcher.UIThread.Post(() => BankAmountBox.Focus());
+            };
+        }
+    }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (e.Key == Key.Escape && Vm is { } vm)
+        {
+            vm.CancelTool();
+            e.Handled = true;
+        }
+    }
+
+    protected override void OnClosing(WindowClosingEventArgs e)
+    {
+        Vm?.AutoSave();
+        base.OnClosing(e);
+    }
+
+    /// <summary>Start screen: copy a save file from anywhere into the profile folder and play it.</summary>
+    private async void OnImportClick(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is not { } vm) return;
+        try
+        {
+            var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = "Import a city",
+                AllowMultiple = false,
+                FileTypeFilter = SaveTypes
+            });
+            if (files.Count == 0) return;
+
+            await using var stream = await files[0].OpenReadAsync();
+            using var reader = new StreamReader(stream);
+            vm.ImportCity(await reader.ReadToEndAsync(), Path.GetFileNameWithoutExtension(files[0].Name));
+        }
+        catch (Exception ex)
+        {
+            vm.StartScreenMessage = $"Could not import that file: {ex.Message}";
+        }
+    }
+}

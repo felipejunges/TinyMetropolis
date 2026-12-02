@@ -1,0 +1,646 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:TinyMetropolis.ViewModels"
+        xmlns:controls="using:TinyMetropolis.Controls"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        mc:Ignorable="d" d:DesignWidth="1400" d:DesignHeight="900"
+        Width="1600" Height="980"
+        WindowStartupLocation="CenterScreen"
+        x:Class="TinyMetropolis.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Icon="/Assets/avalonia-logo.ico"
+        Title="{Binding WindowTitle}">
+
+    <Design.DataContext>
+        <vm:MainWindowViewModel/>
+    </Design.DataContext>
+
+    <Window.Styles>
+        <Style Selector="TextBlock.label">
+            <Setter Property="Foreground" Value="#9AA3AD"/>
+            <Setter Property="FontSize" Value="11"/>
+        </Style>
+        <Style Selector="TextBlock.value">
+            <Setter Property="FontSize" Value="17"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+        </Style>
+        <Style Selector="Border.panel">
+            <Setter Property="Background" Value="#1F242B"/>
+        </Style>
+        <Style Selector="Button.tool">
+            <Setter Property="HorizontalAlignment" Value="Stretch"/>
+            <Setter Property="HorizontalContentAlignment" Value="Left"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Padding" Value="8,5"/>
+            <Setter Property="Margin" Value="0,1"/>
+            <Setter Property="CornerRadius" Value="5"/>
+        </Style>
+        <Style Selector="Button.tool.selected">
+            <Setter Property="Background" Value="#2D5D9F"/>
+        </Style>
+        <Style Selector="Button.tool.selected:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="#3A6DB0"/>
+        </Style>
+        <Style Selector="TabItem">
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="Padding" Value="8,4"/>
+            <Setter Property="MinWidth" Value="0"/>
+        </Style>
+        <Style Selector="Button.bank">
+            <Setter Property="HorizontalAlignment" Value="Stretch"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Padding" Value="4,6"/>
+        </Style>
+    </Window.Styles>
+
+    <Grid>
+    <DockPanel Background="#15191E">
+        <!-- Top status bar -->
+        <Border DockPanel.Dock="Top" Classes="panel" Padding="14,8" BorderBrush="#333A43" BorderThickness="0,0,0,1">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+                <StackPanel Orientation="Horizontal" Spacing="28">
+                    <Button Command="{Binding OpenFinancesCommand}" Background="Transparent" Padding="0"
+                            BorderThickness="0" Cursor="Hand" ToolTip.Tip="Open the finances report">
+                        <StackPanel>
+                            <TextBlock Classes="label" Text="MONEY 📊"/>
+                            <TextBlock Classes="value" Text="{Binding MoneyText}" Foreground="{Binding MoneyBrush}"/>
+                        </StackPanel>
+                    </Button>
+                    <StackPanel Width="110" ToolTip.Tip="Earn XP by delivering products, building and upgrading. New levels unlock factories and items.">
+                        <TextBlock Classes="label" Text="{Binding XpText}"/>
+                        <TextBlock Classes="value" Text="{Binding LevelText}" Foreground="#F0C850"/>
+                        <ProgressBar Value="{Binding XpProgress}" Maximum="100" Height="4" MinHeight="4" MinWidth="0" Margin="0,2,0,0"
+                                     Foreground="#F0C850"/>
+                    </StackPanel>
+                    <StackPanel>
+                        <TextBlock Classes="label" Text="POPULATION"/>
+                        <TextBlock Classes="value" Text="{Binding PopulationText}"/>
+                    </StackPanel>
+                    <StackPanel>
+                        <TextBlock Classes="label" Text="ELECTRICITY"/>
+                        <TextBlock Classes="value" Text="{Binding PowerText}" Foreground="{Binding PowerBrush}"/>
+                    </StackPanel>
+                    <StackPanel>
+                        <TextBlock Classes="label" Text="WATER"/>
+                        <TextBlock Classes="value" Text="{Binding WaterText}" Foreground="{Binding WaterBrush}"/>
+                    </StackPanel>
+                    <StackPanel>
+                        <TextBlock Classes="label" Text="WAREHOUSE"/>
+                        <TextBlock Classes="value" Text="{Binding StorageText}" Foreground="{Binding StorageBrush}"/>
+                    </StackPanel>
+                    <StackPanel>
+                        <TextBlock Classes="label" Text="YESTERDAY"/>
+                        <TextBlock Classes="value" FontSize="14" Margin="0,2,0,0" Text="{Binding BalanceText}"/>
+                    </StackPanel>
+                </StackPanel>
+
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <Button Content="📊 Finances" Command="{Binding OpenFinancesCommand}"
+                            ToolTip.Tip="Income and expenses by type"/>
+                    <Button Content="💾 Save" Command="{Binding SaveNowCommand}"
+                            ToolTip.Tip="Save now (the game also saves itself every minute)"/>
+                    <Button Content="🏠 Menu" Command="{Binding OpenMenuCommand}"
+                            ToolTip.Tip="Save and go back to the start screen" Margin="0,0,16,0"/>
+                    <StackPanel Margin="0,0,12,0" Width="170">
+                        <TextBlock Classes="label" Text="DATE"/>
+                        <TextBlock FontSize="14" FontWeight="Bold">
+                            <Run Text="{Binding DateText}"/>
+                            <Run Text="{Binding ClockText}" Foreground="#9AA3AD" FontWeight="Normal"/>
+                        </TextBlock>
+                        <ProgressBar Value="{Binding DayProgressValue}" Maximum="100" Height="4" MinHeight="4" Margin="0,3,0,0"
+                                     ToolTip.Tip="Progress of the current day (taxes and upkeep are paid at midnight)"/>
+                    </StackPanel>
+                    <Button Content="⏸" Command="{Binding SetSpeedCommand}" CommandParameter="0" ToolTip.Tip="Pause"/>
+                    <Button Content="▶" Command="{Binding SetSpeedCommand}" CommandParameter="1" ToolTip.Tip="Normal speed"/>
+                    <Button Content="▶▶" Command="{Binding SetSpeedCommand}" CommandParameter="3" ToolTip.Tip="Fast"/>
+                    <Button Content="▶▶▶" Command="{Binding SetSpeedCommand}" CommandParameter="8" ToolTip.Tip="Very fast"/>
+                    <TextBlock VerticalAlignment="Center" Margin="6,0,0,0" Width="30"
+                               Text="{Binding Speed, StringFormat='{}{0}x'}"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Left: build tools -->
+        <Border DockPanel.Dock="Left" Classes="panel" Width="215" Padding="8" BorderBrush="#333A43" BorderThickness="0,0,1,0">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Bottom" Spacing="6">
+                    <TextBlock Classes="label" Text="MAP OVERLAY"/>
+                    <ComboBox SelectedIndex="{Binding OverlayIndex}" HorizontalAlignment="Stretch">
+                        <ComboBoxItem Content="None"/>
+                        <ComboBoxItem Content="Electricity &amp; water"/>
+                        <ComboBoxItem Content="Police coverage"/>
+                        <ComboBoxItem Content="Fire coverage"/>
+                    </ComboBox>
+                    <TextBlock Classes="label" TextWrapping="Wrap" Margin="0,6,0,0"
+                               Text="Roads: click the first tile, then the last one. Drag to bulldoze. Right-click or Esc cancels. Select an intersection to set stop signs or traffic lights. Police and fire protect houses by ROAD distance."/>
+                </StackPanel>
+                <TextBlock DockPanel.Dock="Top" Classes="label" Text="BUILD" Margin="2,0,0,4"/>
+                <ScrollViewer>
+                    <ItemsControl ItemsSource="{Binding ToolCategories}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:ToolCategory">
+                                <Expander IsExpanded="{Binding IsExpanded}" HorizontalAlignment="Stretch" Margin="0,0,0,4"
+                                          Padding="2" MinHeight="0">
+                                    <Expander.Header>
+                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13"/>
+                                    </Expander.Header>
+                                    <ItemsControl ItemsSource="{Binding Tools}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:ToolItem">
+                                                <Button Classes="tool" Classes.selected="{Binding IsSelected}"
+                                                        Command="{Binding SelectCommand}" Opacity="{Binding Opacity}">
+                                                    <StackPanel Orientation="Horizontal" Spacing="10">
+                                                        <Border Width="20" Height="20" CornerRadius="4" Background="{Binding Color}" VerticalAlignment="Center"/>
+                                                        <StackPanel>
+                                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13"
+                                                                       TextWrapping="Wrap" MaxWidth="150"/>
+                                                            <TextBlock Classes="label" Text="{Binding Info}"/>
+                                                            <TextBlock Text="{Binding LockText}" FontSize="11" Foreground="#F0C850"
+                                                                       IsVisible="{Binding IsLocked}"/>
+                                                            <TextBlock Text="{Binding CountText}" FontSize="11" Foreground="{Binding CountBrush}"
+                                                                       IsVisible="{Binding HasCount}"/>
+                                                        </StackPanel>
+                                                    </StackPanel>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </Expander>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </DockPanel>
+        </Border>
+
+        <!-- Right: inspector / warehouse / news -->
+        <Border DockPanel.Dock="Right" Classes="panel" Width="330" Padding="6" BorderBrush="#333A43" BorderThickness="1,0,0,0">
+            <TabControl Padding="0,6,0,0" SelectedIndex="{Binding SideTabIndex}">
+                <TabItem Header="Inspector">
+                    <ScrollViewer>
+                        <StackPanel Spacing="8" Margin="4,0,8,0">
+                            <TextBlock Text="{Binding SelectedInfo}" TextWrapping="Wrap" FontSize="13"/>
+
+                            <!-- House upgrade -->
+                            <StackPanel Spacing="6" IsVisible="{Binding IsUpgradableSelected}">
+                                <StackPanel Spacing="3" IsVisible="{Binding HasHouseRequest}">
+                                    <TextBlock Classes="label" Text="ITEMS FOR THE NEXT LEVEL"/>
+                                    <ItemsControl ItemsSource="{Binding HouseRequest}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:RequestItemViewModel">
+                                                <Grid ColumnDefinitions="Auto,*" Margin="0,1">
+                                                    <Image Source="{Binding Image}" Width="22" Height="22" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                                    <TextBlock Grid.Column="1" Text="{Binding Text}" Foreground="{Binding Brush}" FontSize="13" FontWeight="SemiBold"
+                                                               VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                                <TextBlock Text="{Binding UpgradeHint}" Foreground="#E0B070" TextWrapping="Wrap" FontSize="13"/>
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <Button Content="{Binding UpgradeButtonText}" Command="{Binding UpgradeCommand}" IsEnabled="{Binding CanUpgrade}"/>
+                                    <Button Content="{Binding RerollText}" Command="{Binding RerollCommand}" IsEnabled="{Binding CanReroll}"
+                                            IsVisible="{Binding ShowReroll}"
+                                            ToolTip.Tip="Swap the items this house asks for with a different random request"/>
+                                </StackPanel>
+                            </StackPanel>
+
+                            <!-- Ruins -->
+                            <StackPanel Spacing="6" IsVisible="{Binding IsRuinSelected}">
+                                <Button Content="{Binding RebuildText}" Command="{Binding RebuildCommand}" IsEnabled="{Binding CanRebuild}"/>
+                            </StackPanel>
+
+                            <!-- Intersection control -->
+                            <StackPanel Spacing="6" IsVisible="{Binding IsIntersectionSelected}">
+                                <TextBlock Classes="label" Text="INTERSECTION CONTROL"/>
+                                <ComboBox SelectedIndex="{Binding IntersectionTypeIndex}" HorizontalAlignment="Stretch">
+                                    <ComboBoxItem Content="No control (cross when clear)"/>
+                                    <ComboBoxItem Content="🛑 4-way stop"/>
+                                    <ComboBoxItem Content="🛑 2-way stop"/>
+                                    <ComboBoxItem Content="🚦 Traffic light"/>
+                                </ComboBox>
+
+                                <StackPanel Spacing="4" IsVisible="{Binding IsTwoWayStop}">
+                                    <TextBlock Text="Which road has the stop signs?" FontSize="12"/>
+                                    <ComboBox SelectedIndex="{Binding StopAxisIndex}" HorizontalAlignment="Stretch">
+                                        <ComboBoxItem Content="North–South (vertical) traffic stops"/>
+                                        <ComboBoxItem Content="East–West (horizontal) traffic stops"/>
+                                    </ComboBox>
+                                </StackPanel>
+
+                                <Grid IsVisible="{Binding IsTrafficLight}" ColumnDefinitions="*,120" RowDefinitions="Auto,Auto,Auto">
+                                    <TextBlock Text="North–South green (s)" FontSize="13" VerticalAlignment="Center"/>
+                                    <NumericUpDown Grid.Column="1" Value="{Binding GreenNS}" Minimum="1" Maximum="120" Increment="1"
+                                                   FormatString="0.#" Margin="0,2"/>
+                                    <TextBlock Grid.Row="1" Text="East–West green (s)" FontSize="13" VerticalAlignment="Center"/>
+                                    <NumericUpDown Grid.Row="1" Grid.Column="1" Value="{Binding GreenEW}" Minimum="1" Maximum="120" Increment="1"
+                                                   FormatString="0.#" Margin="0,2"/>
+                                    <TextBlock Grid.Row="2" Text="Yellow (s)" FontSize="13" VerticalAlignment="Center"/>
+                                    <NumericUpDown Grid.Row="2" Grid.Column="1" Value="{Binding Yellow}" Minimum="0.5" Maximum="10" Increment="0.5"
+                                                   FormatString="0.#" Margin="0,2"/>
+                                </Grid>
+
+                                <TextBlock Text="{Binding IntersectionStatus}" FontSize="12" Foreground="#9AA3AD" TextWrapping="Wrap"/>
+                            </StackPanel>
+
+                            <!-- Factory production -->
+                            <StackPanel Spacing="6" IsVisible="{Binding IsFactorySelected}">
+                                <TextBlock Classes="label" Text="PRODUCTION SLOTS"/>
+                                <TextBlock Text="{Binding ReadyText}" FontSize="12" Foreground="#9AA3AD"/>
+                                <ItemsControl ItemsSource="{Binding Slots}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:SlotViewModel">
+                                            <Border Background="#262C34" CornerRadius="6" Padding="10,7" Margin="0,0,0,5"
+                                                    BorderBrush="{Binding StateBrush}" BorderThickness="2,0,0,0">
+                                                <Grid ColumnDefinitions="22,Auto,*,Auto" RowDefinitions="Auto,Auto">
+                                                    <TextBlock Text="{Binding Icon}" Foreground="{Binding StateBrush}" FontSize="15"
+                                                               VerticalAlignment="Center"/>
+                                                    <Image Grid.Column="1" Source="{Binding Image}" IsVisible="{Binding HasImage}"
+                                                           Width="30" Height="30" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                                                    <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                                        <TextBlock FontSize="13">
+                                                            <Run Text="{Binding Title}" Foreground="#9AA3AD"/>
+                                                            <Run Text="·" Foreground="#9AA3AD"/>
+                                                            <Run Text="{Binding ProductName}" FontWeight="SemiBold"/>
+                                                        </TextBlock>
+                                                        <TextBlock Text="{Binding Status}" FontSize="11" Foreground="#9AA3AD"/>
+                                                    </StackPanel>
+                                                    <Button Grid.Column="3" Content="🚚 Send" Command="{Binding SendCommand}"
+                                                            IsVisible="{Binding IsReady}" IsEnabled="{Binding CanSend}"
+                                                            FontSize="12" VerticalAlignment="Center"/>
+                                                    <ProgressBar Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Value="{Binding Progress}"
+                                                                 Maximum="100" MinWidth="0" Height="5" MinHeight="5" Margin="0,5,0,0"
+                                                                 IsVisible="{Binding IsProducing}"/>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
+                                <TextBlock Text="{Binding SendHint}" Foreground="#E0B070" TextWrapping="Wrap" FontSize="12"/>
+                                <Button Content="🚚 Send all ready to warehouse" Command="{Binding SendToWarehouseCommand}" IsEnabled="{Binding CanSend}"/>
+                                <Button Content="{Binding ExpandQueueText}" Command="{Binding ExpandQueueCommand}" IsEnabled="{Binding CanExpandQueue}"/>
+                                <TextBlock Text="{Binding ExpandQueueHint}" Foreground="#9AA3AD" FontSize="11" TextWrapping="Wrap"/>
+
+                                <TextBlock Classes="label" Text="PRODUCE" Margin="0,10,0,0"/>
+                                <TextBlock Text="{Binding ProduceHint}" Foreground="#E0B070" FontSize="12" TextWrapping="Wrap"
+                                           IsVisible="{Binding HasProduceHint}"/>
+                                <ItemsControl ItemsSource="{Binding ProductOptions}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <UniformGrid Columns="2"/>
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:ProductOptionViewModel">
+                                            <Button Command="{Binding OrderCommand}" IsEnabled="{Binding CanOrder}"
+                                                    ToolTip.Tip="{Binding Tooltip}" ToolTip.ShowOnDisabled="True"
+                                                    HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                                                    HorizontalContentAlignment="Left" VerticalContentAlignment="Top"
+                                                    Margin="0,0,4,4" Padding="7,4">
+                                                <StackPanel Spacing="1">
+                                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                                        <Image Source="{Binding Image}" Width="28" Height="28" VerticalAlignment="Center"/>
+                                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="12"
+                                                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                                    </StackPanel>
+                                                    <TextBlock Text="{Binding Details}" FontSize="10" Foreground="{Binding DetailsBrush}"
+                                                               TextWrapping="Wrap"/>
+                                                    <TextBlock Text="{Binding Inputs}" FontSize="10" Foreground="#8A939D" TextWrapping="Wrap"
+                                                               IsVisible="{Binding HasInputs}"/>
+                                                    <TextBlock Text="{Binding Hint}" FontSize="11" FontWeight="SemiBold" Foreground="#FF4D3D" TextWrapping="Wrap"
+                                                               IsVisible="{Binding HasHint}"/>
+                                                </StackPanel>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
+                            </StackPanel>
+
+                            <Button Content="Demolish" Command="{Binding DemolishCommand}" IsEnabled="{Binding CanDemolish}" Margin="0,8,0,0"/>
+                        </StackPanel>
+                    </ScrollViewer>
+                </TabItem>
+
+                <TabItem Header="Warehouse">
+                    <DockPanel Margin="4,0,8,0">
+                        <StackPanel DockPanel.Dock="Top" Spacing="6" Margin="0,0,0,8">
+                            <TextBlock FontSize="13" Text="{Binding StorageText, StringFormat='Stored: {0}'}"/>
+                            <Button Content="🚚 Send all ready products" Command="{Binding SendAllToWarehouseCommand}"/>
+                        </StackPanel>
+                        <ScrollViewer>
+                            <ItemsControl ItemsSource="{Binding Stock}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:StockViewModel">
+                                        <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,3">
+                                            <Image Source="{Binding Image}" Width="36" Height="36" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                                            <StackPanel Grid.Column="1">
+                                                <TextBlock FontSize="13">
+                                                    <Run Text="{Binding Count}" FontWeight="Bold"/>
+                                                    <Run Text="×"/>
+                                                    <Run Text="{Binding Name}"/>
+                                                </TextBlock>
+                                                <TextBlock Text="{Binding Info}" FontSize="11" Foreground="#9AA3AD" TextWrapping="Wrap"/>
+                                            </StackPanel>
+                                            <Button Grid.Column="2" Content="{Binding SellText}" Command="{Binding SellCommand}"
+                                                    IsEnabled="{Binding CanSell}" FontSize="12" VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </DockPanel>
+                </TabItem>
+
+                <TabItem Header="🏦 Bank">
+                    <ScrollViewer>
+                        <StackPanel Spacing="10" Margin="4,0,8,0">
+                            <StackPanel>
+                                <TextBlock Classes="label" Text="NET WORTH (cash + investments − loans)"/>
+                                <TextBlock Classes="value" Text="{Binding NetWorthText}"/>
+                            </StackPanel>
+
+                            <Border Background="#262C34" CornerRadius="6" Padding="10">
+                                <StackPanel Spacing="6">
+                                    <TextBlock FontWeight="Bold" FontSize="14">
+                                        <Run Text="💳 Loan"/>
+                                        <Run Text="{Binding LoanRateText, Mode=OneWay}" Foreground="#E07B60" FontWeight="Normal" FontSize="12"/>
+                                    </TextBlock>
+                                    <TextBlock Text="{Binding LoanText}" TextWrapping="Wrap" FontSize="12"/>
+                                    <UniformGrid Columns="2">
+                                        <Button Classes="bank" Content="Borrow…" Command="{Binding TakeLoanCommand}" Margin="0,0,3,0"/>
+                                        <Button Classes="bank" Content="Repay…" Command="{Binding RepayCommand}" Margin="3,0,0,0"/>
+                                    </UniformGrid>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Background="#262C34" CornerRadius="6" Padding="10">
+                                <StackPanel Spacing="6">
+                                    <TextBlock FontWeight="Bold" FontSize="14">
+                                        <Run Text="📈 Investment"/>
+                                        <Run Text="{Binding InvestRateText, Mode=OneWay}" Foreground="LightGreen" FontWeight="Normal" FontSize="12"/>
+                                    </TextBlock>
+                                    <TextBlock Text="{Binding InvestText}" TextWrapping="Wrap" FontSize="12"/>
+                                    <UniformGrid Columns="2">
+                                        <Button Classes="bank" Content="Invest…" Command="{Binding InvestCommand}" Margin="0,0,3,0"/>
+                                        <Button Classes="bank" Content="Withdraw…" Command="{Binding WithdrawCommand}" Margin="3,0,0,0"/>
+                                    </UniformGrid>
+                                </StackPanel>
+                            </Border>
+
+                            <TextBlock Text="{Binding BankSummary}" TextWrapping="Wrap" FontSize="11" Foreground="#9AA3AD"/>
+                        </StackPanel>
+                    </ScrollViewer>
+                </TabItem>
+
+                <TabItem Header="News">
+                    <ListBox ItemsSource="{Binding Messages}" Background="Transparent">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="x:String">
+                                <TextBlock Text="{Binding}" TextWrapping="Wrap" FontSize="12"/>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </TabItem>
+            </TabControl>
+        </Border>
+
+        <!-- Center: the map -->
+        <Grid>
+            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+                <controls:CityView x:Name="Map" HorizontalAlignment="Left" VerticalAlignment="Top"/>
+            </ScrollViewer>
+
+            <!-- Pop-up: red for alerts (fires), green for good news (level-up) -->
+            <Border IsVisible="{Binding IsToastVisible}" HorizontalAlignment="Center" VerticalAlignment="Top"
+                    Margin="0,14,0,0" MaxWidth="560" CornerRadius="8" Background="{Binding ToastBackground}"
+                    BorderBrush="{Binding ToastBorder}" BorderThickness="1" BoxShadow="0 4 16 0 #80000000">
+                <Grid ColumnDefinitions="*,Auto">
+                    <Button Command="{Binding ShowToastTargetCommand}" Background="Transparent" BorderThickness="0"
+                            Padding="14,10" HorizontalContentAlignment="Left" Cursor="Hand"
+                            ToolTip.Tip="Show me where">
+                        <StackPanel>
+                            <TextBlock Text="{Binding ToastText}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="White"/>
+                            <TextBlock Text="{Binding ToastHint}" FontSize="11" Foreground="#FFE0C0"/>
+                        </StackPanel>
+                    </Button>
+                    <Button Grid.Column="1" Content="✕" Command="{Binding DismissToastCommand}" Background="Transparent"
+                            Foreground="White" BorderThickness="0" VerticalAlignment="Top" Margin="0,4,4,0"/>
+                </Grid>
+            </Border>
+        </Grid>
+    </DockPanel>
+
+    <!-- "While you were away" summary -->
+    <Border IsVisible="{Binding IsOfflineSummaryVisible}" Background="#99000000">
+        <Border Background="#1F242B" BorderBrush="#E0B070" BorderThickness="1" CornerRadius="8"
+                Padding="24" MaxWidth="460" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <StackPanel Spacing="14">
+                <TextBlock Text="⏰ While you were away…" FontSize="20" FontWeight="Bold"/>
+                <TextBlock Text="{Binding OfflineSummary}" TextWrapping="Wrap" FontSize="14" FontFamily="monospace,Inter"/>
+                <Button Content="Back to my city" Command="{Binding DismissOfflineSummaryCommand}"
+                        HorizontalAlignment="Right" Classes="accent"/>
+            </StackPanel>
+        </Border>
+    </Border>
+
+    <!-- Finances report -->
+    <Border IsVisible="{Binding IsFinanceVisible}" Background="#CC000000">
+        <Border Background="#1A1E24" CornerRadius="10" BorderBrush="#333A43" BorderThickness="1"
+                MaxWidth="1150" Margin="30,24" Padding="22,18">
+            <DockPanel>
+                <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,14">
+                    <TextBlock Text="📊 Finances" FontSize="24" FontWeight="Bold" VerticalAlignment="Center"/>
+                    <Button Grid.Column="1" Content="✕ Close" Command="{Binding CloseFinancesCommand}"/>
+                </Grid>
+
+                <!-- Summary cards -->
+                <UniformGrid DockPanel.Dock="Top" Columns="5" Margin="0,0,0,14">
+                    <Border Background="#262C34" CornerRadius="8" Padding="12,8" Margin="0,0,6,0">
+                        <StackPanel><TextBlock Classes="label" Text="CASH"/><TextBlock Classes="value" Text="{Binding FinanceCash}"/></StackPanel>
+                    </Border>
+                    <Border Background="#262C34" CornerRadius="8" Padding="12,8" Margin="6,0">
+                        <StackPanel><TextBlock Classes="label" Text="NET WORTH"/><TextBlock Classes="value" Text="{Binding FinanceNetWorth}"/></StackPanel>
+                    </Border>
+                    <Border Background="#262C34" CornerRadius="8" Padding="12,8" Margin="6,0">
+                        <StackPanel><TextBlock Classes="label" Text="LOAN OWED"/><TextBlock Classes="value" Text="{Binding FinanceLoan}" Foreground="#EB7864"/></StackPanel>
+                    </Border>
+                    <Border Background="#262C34" CornerRadius="8" Padding="12,8" Margin="6,0">
+                        <StackPanel><TextBlock Classes="label" Text="INVESTED"/><TextBlock Classes="value" Text="{Binding FinanceInvested}" Foreground="#6ED282"/></StackPanel>
+                    </Border>
+                    <Border Background="#262C34" CornerRadius="8" Padding="12,8" Margin="6,0,0,0"
+                            ToolTip.Tip="Taxes + investment interest − upkeep − loan interest, at today's rates">
+                        <StackPanel><TextBlock Classes="label" Text="EXPECTED PROFIT / DAY"/>
+                            <TextBlock Classes="value" Text="{Binding FinanceExpectedProfit.Text}" Foreground="{Binding FinanceExpectedProfit.Brush}"/></StackPanel>
+                    </Border>
+                </UniformGrid>
+
+                <!-- Chart -->
+                <Border DockPanel.Dock="Top" Background="#20252C" CornerRadius="8" Padding="10" Margin="0,0,0,14">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="16" Margin="4,0,0,6">
+                            <TextBlock Text="Last 30 days" FontWeight="SemiBold"/>
+                            <TextBlock Text="■ income" Foreground="#50BE6E" FontSize="12" VerticalAlignment="Center"/>
+                            <TextBlock Text="■ expenses" Foreground="#DC5F50" FontSize="12" VerticalAlignment="Center"/>
+                            <TextBlock Text="● net result" Foreground="#F0C850" FontSize="12" VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <controls:FinanceChart Days="{Binding FinanceChartDays}" Height="170"/>
+                    </DockPanel>
+                </Border>
+
+                <!-- Table -->
+                <Grid DockPanel.Dock="Top" ColumnDefinitions="2.2*,*,*,*,*" Margin="10,0,10,6">
+                    <TextBlock Classes="label" Text="TYPE"/>
+                    <TextBlock Grid.Column="1" Classes="label" Text="EXPECTED / DAY" HorizontalAlignment="Right"/>
+                    <TextBlock Grid.Column="2" Classes="label" Text="YESTERDAY" HorizontalAlignment="Right"/>
+                    <TextBlock Grid.Column="3" Classes="label" Text="LAST 7 DAYS" HorizontalAlignment="Right"/>
+                    <TextBlock Grid.Column="4" Classes="label" Text="ALL TIME" HorizontalAlignment="Right"/>
+                </Grid>
+                <ScrollViewer>
+                    <ItemsControl ItemsSource="{Binding FinanceRows}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:FinanceRowViewModel">
+                                <Panel>
+                                    <TextBlock Text="{Binding Name}" IsVisible="{Binding IsHeader}" Classes="label"
+                                               FontWeight="Bold" Margin="10,14,0,4"/>
+                                    <Border IsVisible="{Binding IsLine}" Background="{Binding Background}" CornerRadius="4" Padding="10,4">
+                                        <Grid ColumnDefinitions="2.2*,*,*,*,*">
+                                            <TextBlock Text="{Binding Name}" FontWeight="{Binding Weight}" FontSize="13"/>
+                                            <TextBlock Grid.Column="1" Text="{Binding Expected.Text}" Foreground="{Binding Expected.Brush}"
+                                                       FontWeight="{Binding Weight}" FontSize="13" HorizontalAlignment="Right"/>
+                                            
+                                            <TextBlock Grid.Column="2" Text="{Binding Yesterday.Text}" Foreground="{Binding Yesterday.Brush}"
+                                                       FontWeight="{Binding Weight}" FontSize="13" HorizontalAlignment="Right"/>
+                                            <TextBlock Grid.Column="3" Text="{Binding Week.Text}" Foreground="{Binding Week.Brush}"
+                                                       FontWeight="{Binding Weight}" FontSize="13" HorizontalAlignment="Right"/>
+                                            <TextBlock Grid.Column="4" Text="{Binding AllTime.Text}" Foreground="{Binding AllTime.Brush}"
+                                                       FontWeight="{Binding Weight}" FontSize="13" HorizontalAlignment="Right"/>
+                                        </Grid>
+                                    </Border>
+                                </Panel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </DockPanel>
+        </Border>
+    </Border>
+
+    <!-- Start screen: new city or load one -->
+    <Border IsVisible="{Binding IsStartScreenVisible}" Background="#15191E">
+        <Grid RowDefinitions="Auto,*,Auto" MaxWidth="1000" Margin="40,30">
+            <StackPanel HorizontalAlignment="Center" Spacing="4">
+                <TextBlock Text="🏙 Tiny Metropolis" FontSize="40" FontWeight="Bold" HorizontalAlignment="Center"/>
+                <TextBlock Text="Build roads, homes and industry — and keep your citizens safe."
+                           Foreground="#9AA3AD" FontSize="15" HorizontalAlignment="Center"/>
+            </StackPanel>
+
+            <Grid Grid.Row="1" ColumnDefinitions="340,24,*" Margin="0,30,0,0">
+                <!-- New city -->
+                <Border Background="#1F242B" CornerRadius="10" Padding="22" VerticalAlignment="Top">
+                    <StackPanel Spacing="12">
+                        <TextBlock Text="✨ New city" FontSize="20" FontWeight="Bold"/>
+                        <TextBlock Classes="label" Text="CITY NAME"/>
+                        <TextBox Text="{Binding NewCityName}" MaxLength="40" FontSize="16" Watermark="My City">
+                            <TextBox.KeyBindings>
+                                <KeyBinding Gesture="Enter" Command="{Binding StartNewCityCommand}"/>
+                            </TextBox.KeyBindings>
+                        </TextBox>
+                        <TextBlock Text="You start with $20,000, a highway entrance and 10 fire-free days."
+                                   TextWrapping="Wrap" FontSize="12" Foreground="#9AA3AD"/>
+                        <Button Content="Found city" Command="{Binding StartNewCityCommand}" Classes="accent"
+                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" FontSize="15" Padding="10"/>
+                        <Button Content="↩ Back to the current city" Command="{Binding ResumeCityCommand}"
+                                IsVisible="{Binding CanResume}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- Saved cities -->
+                <Border Grid.Column="2" Background="#1F242B" CornerRadius="10" Padding="22">
+                    <DockPanel>
+                        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,12">
+                            <TextBlock Text="📂 Your cities" FontSize="20" FontWeight="Bold" VerticalAlignment="Center"/>
+                            <Button Grid.Column="1" Content="Import from file…" Click="OnImportClick"
+                                    ToolTip.Tip="Copy a save file from anywhere into your cities"/>
+                        </Grid>
+                        <TextBlock DockPanel.Dock="Top" Text="{Binding StartScreenMessage}" Foreground="#E07B60"
+                                   TextWrapping="Wrap" Margin="0,0,0,8"/>
+                        <TextBlock DockPanel.Dock="Top" Text="No saved cities yet. Found your first one!"
+                                   Foreground="#9AA3AD" IsVisible="{Binding !HasSavedCities}" Margin="0,10"/>
+                        <ScrollViewer>
+                            <ItemsControl ItemsSource="{Binding SavedCities}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:SavedCityViewModel">
+                                        <Border Background="#262C34" CornerRadius="8" Padding="14,10" Margin="0,0,0,8">
+                                            <Grid ColumnDefinitions="*,Auto">
+                                                <StackPanel Spacing="2">
+                                                    <TextBlock Text="{Binding Name}" FontSize="16" FontWeight="SemiBold"/>
+                                                    <TextBlock Text="{Binding Details}" FontSize="12"/>
+                                                    <TextBlock Text="{Binding LastPlayed}" FontSize="11" Foreground="#9AA3AD"/>
+                                                    <TextBlock Text="{Binding Error}" FontSize="11" Foreground="#E07B60" TextWrapping="Wrap"/>
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                                    <Button Content="▶ Play" Command="{Binding LoadCommand}" Classes="accent"
+                                                            IsVisible="{Binding !IsConfirmingDelete}"/>
+                                                    <Button Content="🗑" Command="{Binding DeleteCommand}" ToolTip.Tip="Delete this city"
+                                                            IsVisible="{Binding !IsConfirmingDelete}"/>
+                                                    <TextBlock Text="Delete for good?" VerticalAlignment="Center" Foreground="#E07B60"
+                                                               IsVisible="{Binding IsConfirmingDelete}"/>
+                                                    <Button Content="Yes, delete" Command="{Binding DeleteCommand}" Background="#B3261E"
+                                                            Foreground="White" IsVisible="{Binding IsConfirmingDelete}"/>
+                                                    <Button Content="Cancel" Command="{Binding CancelDeleteCommand}"
+                                                            IsVisible="{Binding IsConfirmingDelete}"/>
+                                                </StackPanel>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </DockPanel>
+                </Border>
+            </Grid>
+
+            <TextBlock Grid.Row="2" HorizontalAlignment="Center" Margin="0,16,0,0" FontSize="12" Foreground="#9AA3AD"
+                       TextWrapping="Wrap" TextAlignment="Center">
+                <Run Text="Cities are saved in"/>
+                <Run Text="{Binding SavesFolderText, Mode=OneWay}" FontWeight="SemiBold"/>
+                <Run Text="· auto-saved every minute and when you close the game."/>
+            </TextBlock>
+        </Grid>
+    </Border>
+
+    <!-- Bank amount dialog -->
+    <Border IsVisible="{Binding IsBankDialogOpen}" Background="#99000000">
+        <Border Background="#1F242B" BorderBrush="#5B8FD6" BorderThickness="1" CornerRadius="8"
+                Padding="22" Width="420" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <StackPanel Spacing="12">
+                <TextBlock Text="{Binding BankDialogTitle}" FontSize="18" FontWeight="Bold" TextWrapping="Wrap"/>
+                <TextBlock Text="{Binding BankDialogInfo}" TextWrapping="Wrap" FontSize="13" Foreground="#C0C7CF"/>
+                <NumericUpDown x:Name="BankAmountBox" Value="{Binding BankDialogAmount}" Minimum="0" Maximum="1000000000"
+                               Increment="1000" FormatString="N0" FontSize="18" HorizontalAlignment="Stretch"/>
+                <UniformGrid Columns="3">
+                    <Button Content="25%" Command="{Binding SetBankFractionCommand}" CommandParameter="0.25"
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Margin="0,0,3,0"/>
+                    <Button Content="50%" Command="{Binding SetBankFractionCommand}" CommandParameter="0.5"
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Margin="3,0"/>
+                    <Button Content="Max" Command="{Binding SetBankFractionCommand}" CommandParameter="max"
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Margin="3,0,0,0"/>
+                </UniformGrid>
+                <TextBlock Text="{Binding BankDialogPreview}" TextWrapping="Wrap" FontSize="13"/>
+                <TextBlock Text="{Binding BankDialogError}" TextWrapping="Wrap" FontSize="13" Foreground="#E07B60"
+                           IsVisible="{Binding !CanConfirmBank}"/>
+                <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                    <Button Content="Cancel" Command="{Binding CancelBankCommand}" IsCancel="True"/>
+                    <Button Content="{Binding BankDialogConfirmText}" Command="{Binding ConfirmBankCommand}"
+                            IsEnabled="{Binding CanConfirmBank}" IsDefault="True" Classes="accent"/>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+    </Border>
+    </Grid>
+</Window>
