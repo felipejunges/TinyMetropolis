@@ -1231,7 +1231,7 @@ public partial class MainWindowViewModel : ViewModelBase
         Slots.Clear();
         IsFactorySelected = b?.IsFactory == true;
         IsHouseSelected = b?.Type == BuildingType.House;
-        // The request stays secret while the residents settle in (cooldown).
+        // Houses have no request while residents settle in (it is picked when the cooldown ends).
         // Warehouses always show the special items for their next level.
         var revealed = b is { Type: BuildingType.House } && City.CooldownLeft(b) <= 0 && City.RequestWaitLeft(b) <= 0;
         IEnumerable<(IItem Item, int Quantity)> needed =

@@ -545,8 +545,36 @@ public sealed class City
     }
 
     /// <summary>
+    /// Gives a house the request it should have now: none while residents settle in (the list is
+    /// only picked when the upgrade cooldown ends, see <see cref="Tick"/>), otherwise a new one.
+    /// </summary>
+    private void ResetUpgradeRequest(Building house)
+    {
+        if (CooldownLeft(house) > 0) house.UpgradeRequest.Clear();
+        else NewUpgradeRequest(house);
+    }
+
+    /// <summary>
+    /// Houses past their cooldown that still have no request (cooldown just ended, older saves,
+    /// or nothing was unlocked when it was due) get one now. Returns true if any was picked.
+    /// </summary>
+    private bool FillMissingRequests()
+    {
+        var any = false;
+        foreach (var h in _buildings.Where(h => h.Type == BuildingType.House && h.Level < HouseLevels.MaxLevel &&
+                                                h.UpgradeRequest.Count == 0 && CooldownLeft(h) <= 0))
+        {
+            NewUpgradeRequest(h);
+            any |= h.UpgradeRequest.Count > 0;
+        }
+
+        return any;
+    }
+
+    /// <summary>
     /// Picks the items a house asks for to reach its next level: random items the city can
     /// already produce (unlocked at the current level), worth about <see cref="HouseLevels.RequestValue"/>.
+    /// Only called when the house is past its upgrade cooldown.
     /// </summary>
     public void NewUpgradeRequest(Building house)
     {
@@ -663,7 +691,7 @@ public sealed class City
         Cash(FinanceCategory.Upgrades, -HouseLevels.UpgradeCost[b.Level]);
         b.NextUpgradeTime = Time + HouseLevels.CooldownDays[b.Level];
         Take(b.UpgradeRequest);
-        NewUpgradeRequest(b);
+        ResetUpgradeRequest(b); // empty until residents settle in (Tick picks it then)
         AddXp(25L * b.Level);
         Recompute();
         return true;
@@ -978,6 +1006,7 @@ public sealed class City
     /// <summary>Daily settlement: taxes, upkeep and random events.</summary>
     private void AdvanceDay()
     {
+        FillMissingRequests();
         Recompute();
 
         // Taxes and upkeep, booked by category.
@@ -1074,7 +1103,7 @@ public sealed class City
                 if (house.Level > 1)
                 {
                     house.Level--;
-                    NewUpgradeRequest(house);
+                    ResetUpgradeRequest(house);
                     house.BurningUntil = Time + BurnDays;
                     text = $"🔥 Fire! A house at ({house.X},{house.Y}) was damaged and dropped to level {house.Level}.";
                 }
@@ -1351,7 +1380,12 @@ public sealed class City
         var previousDay = Day;
         Time += seconds / SecondsPerDay;
         var before = Time - seconds / SecondsPerDay;
-        var cooldownEnded = _buildings.Any(b => b.NextUpgradeTime > before && b.NextUpgradeTime <= Time);
+        var cooldownEnded = false;
+        foreach (var h in _buildings.Where(b => b.Type == BuildingType.House && b.NextUpgradeTime > before && b.NextUpgradeTime <= Time))
+        {
+            NewUpgradeRequest(h); // the list is picked only now, with what the city can produce today
+            cooldownEnded = true;
+        }
 
         // Newly asked-for requests that arrive now.
         foreach (var h in _buildings.Where(b => b.RequestReadyTime > before && b.RequestReadyTime <= Time))
@@ -1630,8 +1664,9 @@ public sealed class City
             s.Yellow = Math.Clamp(i.Yellow, 0.5, 10);
         }
 
-        foreach (var house in _buildings.Where(h => h.Type == BuildingType.House && h.UpgradeRequest.Count == 0))
-            NewUpgradeRequest(house);
+        foreach (var house in _buildings.Where(h => h.Type == BuildingType.House && CooldownLeft(h) > 0))
+            house.UpgradeRequest.Clear();
+        FillMissingRequests();
 
         Recompute();
     }
@@ -1769,7 +1804,7 @@ public sealed class City
                 sb.AppendLine($"Next: {HouseLevels.Names[n]} (Lv {n})");
                 sb.AppendLine($"  {HouseLevels.Residents[n]} residents");
                 sb.AppendLine(HouseLevels.UpgradeCost[n] > 0 ? $"  Cost: ${HouseLevels.UpgradeCost[n]:N0}" : "  Cost: free");
-                sb.AppendLine(CooldownLeft(b) > 0 ? "  Items: revealed when residents settle in"
+                sb.AppendLine(CooldownLeft(b) > 0 ? "  Items: chosen when residents settle in"
                     : RequestWaitLeft(b) > 0 ? "  Items: revealed when the new request arrives"
                     : b.UpgradeRequest.Count == 0 ? "  Items: none"
                     : "  Items: see the list below");
