@@ -373,6 +373,7 @@ public sealed class CityView : Control
         BuildingType.PoliceStation => OverlayMode.Police,
         BuildingType.FireStation => OverlayMode.Fire,
         BuildingType.Hospital => OverlayMode.Health,
+        BuildingType.School => OverlayMode.Education,
         _ => OverlayMode.None
     };
 
@@ -382,6 +383,7 @@ public sealed class CityView : Control
         OverlayMode.Police => (city.PoliceDistance, city.PoliceReach, BuildingType.PoliceStation, Color.FromRgb(60, 120, 255)),
         OverlayMode.Fire => (city.FireDistance, city.FireReach, BuildingType.FireStation, Color.FromRgb(255, 110, 40)),
         OverlayMode.Health => (city.HealthDistance, city.HealthReach, BuildingType.Hospital, Color.FromRgb(40, 200, 160)),
+        OverlayMode.Education => (city.EducationDistance, city.EducationReach, BuildingType.School, Color.FromRgb(240, 190, 40)),
         _ => null
     };
 
@@ -416,6 +418,10 @@ public sealed class CityView : Control
                 DrawService(ctx, r, Color.FromRgb(200, 45, 35), "FIRE");
                 break;
             case BuildingType.Hospital: DrawHospital(ctx, r); break;
+            case BuildingType.School:
+                DrawService(ctx, r, Color.FromRgb(215, 160, 30), "SCHOOL");
+                break;
+            case BuildingType.SewagePlant: DrawSewagePlant(ctx, r); break;
         }
 
         if (!b.Operational)
@@ -481,15 +487,16 @@ public sealed class CityView : Control
         }
 
         // Overlays
-        if (overlay == OverlayMode.Utilities && (b.PowerUse > 0 || b.WaterUse > 0))
+        if (overlay == OverlayMode.Utilities && (b.PowerUse > 0 || b.WaterUse > 0 || b.SewageUse > 0))
             ctx.DrawRectangle(null, b.Operational ? CoveredPen : UncoveredPen, r);
-        if (b.Type == BuildingType.House && overlay is OverlayMode.Police or OverlayMode.Fire or OverlayMode.Health)
+        if (b.Type == BuildingType.House && overlay is OverlayMode.Police or OverlayMode.Fire or OverlayMode.Health or OverlayMode.Education)
         {
             var covered = overlay switch
             {
                 OverlayMode.Police => b.PoliceCovered,
                 OverlayMode.Fire => b.FireCovered,
-                _ => b.HealthCovered
+                OverlayMode.Health => b.HealthCovered,
+                _ => b.EducationCovered
             };
             // With a station selected: green = protected by it, gold = only by other stations, red = not protected.
             var pen = focus == null ? (covered ? CoveredPen : UncoveredPen)
@@ -517,6 +524,7 @@ public sealed class CityView : Control
         {
             if (b.PowerUse > 0 && !b.Powered) Badge("⚡", Brushes.Gold);
             if (b.WaterUse > 0 && !b.Watered) Badge("W", Brushes.DeepSkyBlue);
+            else if (b.SewageUse > 0 && !b.Sewered) Badge("S", Brushes.Tan);
         }
 
         if (b.Type == BuildingType.House && city.IsSick(b)) Badge("🤒", SickBadge);
@@ -797,6 +805,17 @@ public sealed class CityView : Control
         ctx.DrawEllipse(tower, OutlinePen, new Point(r.X + r.Width * 0.7, r.Y + r.Height * 0.35), r.Width * 0.2, r.Height * 0.2);
         ctx.FillRectangle(Brushes.Gold, new Rect(r.X, r.Bottom - 16, r.Width, 16));
         DrawText(ctx, "⚡ POWER", new Point(r.Center.X, r.Bottom - 8), 9, Brushes.Black);
+    }
+
+    private static void DrawSewagePlant(DrawingContext ctx, Rect r)
+    {
+        ctx.DrawRectangle(new SolidColorBrush(Color.FromRgb(110, 95, 70)), OutlinePen, r);
+        // Two round settling tanks.
+        var tank = new SolidColorBrush(Color.FromRgb(120, 140, 90));
+        var rad = r.Width * 0.2;
+        ctx.DrawEllipse(tank, OutlinePen, new Point(r.X + r.Width * 0.3, r.Y + r.Height * 0.35), rad, rad);
+        ctx.DrawEllipse(tank, OutlinePen, new Point(r.X + r.Width * 0.7, r.Y + r.Height * 0.35), rad, rad);
+        DrawText(ctx, "SEWAGE", new Point(r.Center.X, r.Bottom - 9), 8, Brushes.White);
     }
 
     private static void DrawWaterPump(DrawingContext ctx, Rect r)

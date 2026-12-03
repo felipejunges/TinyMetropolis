@@ -56,22 +56,27 @@ public sealed class Building
     public bool Connected { get; set; }
     public bool Powered { get; set; }
     public bool Watered { get; set; }
+    public bool Sewered { get; set; }
     public int PoliceDistance { get; set; } = City.Unreached;
     public int FireDistance { get; set; } = City.Unreached;
     public int HealthDistance { get; set; } = City.Unreached;
+    public int EducationDistance { get; set; } = City.Unreached;
     public bool PoliceCovered { get; set; }
     public bool FireCovered { get; set; }
     public bool HealthCovered { get; set; }
+    public bool EducationCovered { get; set; }
 
     /// <summary>Houses: within reach of a station, but every station that reaches it is full.</summary>
     public bool PoliceOverloaded { get; set; }
     public bool FireOverloaded { get; set; }
     public bool HealthOverloaded { get; set; }
+    public bool EducationOverloaded { get; set; }
 
     /// <summary>Houses: the station protecting it (null = none).</summary>
     public Building? PoliceBy { get; set; }
     public Building? FireBy { get; set; }
     public Building? HealthBy { get; set; }
+    public Building? EducationBy { get; set; }
 
     /// <summary>Stations: residents protected right now (out of <see cref="ServiceCapacity"/>).</summary>
     public int ServiceLoad { get; set; }
@@ -95,25 +100,33 @@ public sealed class Building
     public int PowerUse => Type == BuildingType.House ? HouseLevels.PowerUse(Level) : FacilityLevels.PowerUse(Def, Level);
     public int PowerOutput => FacilityLevels.PowerOutput(Def, Level);
     public int WaterOutput => FacilityLevels.WaterOutput(Def, Level);
+    public int SewageOutput => FacilityLevels.SewageOutput(Def, Level);
     public int ServiceRange => FacilityLevels.ServiceRange(Def, Level);
     public int ServiceCapacity => FacilityLevels.ServiceCapacity(Def, Level);
     /// <summary>Fixed daily upkeep (for power plants and water pumps: the base part).</summary>
     public int Upkeep => Type == BuildingType.House ? Def.Upkeep : FacilityLevels.Upkeep(Def, Level);
 
-    /// <summary>Power plants / water pumps: how much of this building's output the city uses (set by City).</summary>
+    /// <summary>Power plants / water pumps / sewage plants: how much of this building's output the city uses (set by City).</summary>
     public double OutputUsed { get; set; }
 
-    /// <summary>Daily cost of the output used (0 for buildings that don't produce power or water).</summary>
+    /// <summary>Utilities: what this building produces (MW, or kL of water / treated sewage).</summary>
+    public int UtilityOutput => PowerOutput > 0 ? PowerOutput : WaterOutput > 0 ? WaterOutput : SewageOutput;
+
+    /// <summary>Daily cost of the output used (0 for buildings that don't produce a utility).</summary>
     public double UsageCost => PowerOutput > 0 ? OutputUsed * UtilityCosts.PerMwUsed
-        : WaterOutput > 0 ? OutputUsed * UtilityCosts.PerKlUsed : 0;
+        : WaterOutput > 0 ? OutputUsed * UtilityCosts.PerKlUsed
+        : SewageOutput > 0 ? OutputUsed * UtilityCosts.PerSewageKlUsed : 0;
 
     /// <summary>Everything this building costs per day: upkeep + usage.</summary>
     public int DailyCost => (int)Math.Round(Upkeep + UsageCost);
     public int WaterUse => Type == BuildingType.House ? HouseLevels.WaterUse(Level) : Def.WaterUse;
 
+    /// <summary>Every building makes as much sewage as the water it uses.</summary>
+    public int SewageUse => WaterUse;
+
     public bool Operational =>
         Type == BuildingType.Road ||
-        (Connected && (PowerUse == 0 || Powered) && (WaterUse == 0 || Watered));
+        (Connected && (PowerUse == 0 || Powered) && (WaterUse == 0 || Watered) && (SewageUse == 0 || Sewered));
 
     public int Residents => Type == BuildingType.House && Operational ? HouseLevels.Residents[Level] : 0;
 

@@ -31,6 +31,9 @@ public sealed class SaveData
     /// <summary>Auto-build: wanted stock per material code (null in older saves).</summary>
     public Dictionary<string, int>? AutoBuildTargets { get; set; }
     public bool AutoBuildEnabled { get; set; }
+
+    /// <summary>Game time until which buildings work without sewage treatment (null in older saves).</summary>
+    public double? SewageGraceUntil { get; set; }
     public List<SavedBuilding> Buildings { get; set; } = new();
     public DayLedger? FinanceToday { get; set; }
     public List<DayLedger>? FinanceHistory { get; set; }

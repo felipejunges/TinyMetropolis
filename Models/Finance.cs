@@ -58,8 +58,8 @@ public static class FinanceInfo
         FinanceCategory.Upgrades => "Upgrades",
         FinanceCategory.Production => "Production orders",
         FinanceCategory.UpkeepRoads => "Upkeep: roads",
-        FinanceCategory.UpkeepUtilities => "Upkeep: power & water",
-        FinanceCategory.UpkeepServices => "Upkeep: police, fire & health",
+        FinanceCategory.UpkeepUtilities => "Upkeep: power, water & sewage",
+        FinanceCategory.UpkeepServices => "Upkeep: police, fire, health & schools",
         FinanceCategory.UpkeepIndustry => "Upkeep: industry",
         FinanceCategory.LoanInterest => "Loan interest",
         FinanceCategory.Robberies => "Robberies",
@@ -74,8 +74,8 @@ public static class FinanceInfo
     public static FinanceCategory? UpkeepOf(BuildingType t) => t switch
     {
         BuildingType.Road => FinanceCategory.UpkeepRoads,
-        BuildingType.PowerPlant or BuildingType.WaterPump => FinanceCategory.UpkeepUtilities,
-        BuildingType.PoliceStation or BuildingType.FireStation or BuildingType.Hospital => FinanceCategory.UpkeepServices,
+        BuildingType.PowerPlant or BuildingType.WaterPump or BuildingType.SewagePlant => FinanceCategory.UpkeepUtilities,
+        BuildingType.PoliceStation or BuildingType.FireStation or BuildingType.Hospital or BuildingType.School => FinanceCategory.UpkeepServices,
         BuildingType.Warehouse => FinanceCategory.UpkeepIndustry,
         _ when FactoryCatalog.IsFactory(t) => FinanceCategory.UpkeepIndustry,
         _ => null

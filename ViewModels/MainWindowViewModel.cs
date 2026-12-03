@@ -403,7 +403,7 @@ public partial class MainWindowViewModel : ViewModelBase
         City.NewGame(name);
         CurrentSavePath = SaveManager.NewPathFor(name);
         Messages.Clear();
-        Log($"🏙 {name} was founded. Good luck, Mayor! Extend the highway (left) with roads, then build houses, power and water. " +
+        Log($"🏙 {name} was founded. Good luck, Mayor! Extend the highway (left) with roads, then build houses, power, water and sewage. " +
             $"No fires during the first {City.FireGraceDays} days — build a fire station before then!");
         EnterGame();
         CenterOnHighway();
@@ -513,6 +513,8 @@ public partial class MainWindowViewModel : ViewModelBase
     [ObservableProperty] private string _dateText = "";
     [ObservableProperty] private string _powerText = "";
     [ObservableProperty] private string _waterText = "";
+    [ObservableProperty] private string _sewageText = "";
+    [ObservableProperty] private IBrush _sewageBrush = Brushes.Tan;
     [ObservableProperty] private string _storageText = "";
     [ObservableProperty] private string _balanceText = "";
 
@@ -558,11 +560,13 @@ public partial class MainWindowViewModel : ViewModelBase
                 Build(BuildingType.Warehouse)),
             new("⚡ Utilities",
                 Build(BuildingType.PowerPlant),
-                Build(BuildingType.WaterPump)),
+                Build(BuildingType.WaterPump),
+                Build(BuildingType.SewagePlant)),
             new("🚓 Services",
                 Build(BuildingType.PoliceStation),
                 Build(BuildingType.FireStation),
-                Build(BuildingType.Hospital)),
+                Build(BuildingType.Hospital),
+                Build(BuildingType.School)),
         };
         Tools = ToolCategories.SelectMany(c => c.Tools).ToList();
         foreach (var tool in Tools)
@@ -599,6 +603,7 @@ public partial class MainWindowViewModel : ViewModelBase
         var upkeep = d.Upkeep <= 0 ? ""
             : d.PowerOutput > 0 ? $" · ${d.Upkeep}/day + ${UtilityCosts.PerMwUsed:0.##}/MW used"
             : d.WaterOutput > 0 ? $" · ${d.Upkeep}/day + ${UtilityCosts.PerKlUsed:0.##}/kL used"
+            : d.SewageOutput > 0 ? $" · ${d.Upkeep}/day + ${UtilityCosts.PerSewageKlUsed:0.##}/kL treated"
             : $" · ${d.Upkeep}/day";
         return new ToolItem(ToolKind.Build, type, d.Name, $"${d.Cost:N0}{size}{upkeep}", BuildingColors.For(type))
         {
@@ -743,10 +748,12 @@ public partial class MainWindowViewModel : ViewModelBase
         BuildingType.PoliceStation => OverlayMode.Police,
         BuildingType.FireStation => OverlayMode.Fire,
         BuildingType.Hospital => OverlayMode.Health,
-        BuildingType.PowerPlant or BuildingType.WaterPump => OverlayMode.Utilities,
+        BuildingType.School => OverlayMode.Education,
+        BuildingType.PowerPlant or BuildingType.WaterPump or BuildingType.SewagePlant => OverlayMode.Utilities,
         _ when StationFocus?.Station.Type == BuildingType.PoliceStation => OverlayMode.Police,
         _ when StationFocus?.Station.Type == BuildingType.FireStation => OverlayMode.Fire,
         _ when StationFocus?.Station.Type == BuildingType.Hospital => OverlayMode.Health,
+        _ when StationFocus?.Station.Type == BuildingType.School => OverlayMode.Education,
         _ => (OverlayMode)OverlayIndex
     };
 
@@ -1190,6 +1197,9 @@ public partial class MainWindowViewModel : ViewModelBase
         PowerBrush = City.PowerDemand > City.PowerSupply ? Brushes.OrangeRed : Brushes.Gold;
         WaterText = $"{City.WaterUsed}/{City.WaterSupply} kL";
         WaterBrush = City.WaterDemand > City.WaterSupply ? Brushes.OrangeRed : Brushes.DeepSkyBlue;
+        SewageText = $"{City.SewageUsed}/{City.SewageSupply} kL" +
+                     (City.SewageGraceActive ? $" · free until day {Math.Ceiling(City.SewageGraceUntil) + 1:0}" : "");
+        SewageBrush = City.SewageDemand > City.SewageSupply ? (City.SewageGraceActive ? Brushes.Orange : Brushes.OrangeRed) : Brushes.Tan;
         StorageText = $"{City.StoredItems}/{City.WarehouseCapacity}";
         StorageBrush = City.WarehouseCapacity > 0 && City.StoredItems >= City.WarehouseCapacity ? Brushes.OrangeRed : Brushes.BurlyWood;
         var balance = City.LastIncome - City.LastExpenses;
@@ -1267,7 +1277,7 @@ public partial class MainWindowViewModel : ViewModelBase
             : City.RequestWaitLeft(b) > 0 ? $"📝 New request in {City.FormatDuration(City.RequestWaitLeft(b))}"
             : $"🔄 New request (${City.RerollCost(b):N0})";
         IsUpgradableSelected = b?.IsUpgradable == true;
-        if (b is { Type: BuildingType.PoliceStation or BuildingType.FireStation or BuildingType.Hospital })
+        if (b is { Type: BuildingType.PoliceStation or BuildingType.FireStation or BuildingType.Hospital or BuildingType.School })
         {
             var coverage = City.CoverageOf(b);
             StationFocus = new StationFocus(b, coverage, City.HousesCoveredBy(b));
@@ -1607,6 +1617,8 @@ public static class BuildingColors
         BuildingType.PoliceStation => Color.FromRgb(50, 80, 200),
         BuildingType.FireStation => Color.FromRgb(210, 50, 40),
         BuildingType.Hospital => Color.FromRgb(40, 170, 150),
+        BuildingType.School => Color.FromRgb(230, 180, 40),
+        BuildingType.SewagePlant => Color.FromRgb(120, 100, 70),
         _ => Colors.Gray
     };
 }

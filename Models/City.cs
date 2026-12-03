@@ -14,7 +14,8 @@ public enum OverlayMode
     Utilities,
     Police,
     Fire,
-    Health
+    Health,
+    Education
 }
 
 /// <summary>
@@ -60,6 +61,7 @@ public sealed class City
         ClearAll();
         Name = string.IsNullOrWhiteSpace(name) ? "My City" : name.Trim();
         Money = 20000;
+        SewageGraceUntil = SewageGraceDays;
         // The highway is the city's link to the outside world: every road network
         // must be connected to it for the buildings to work.
         var y = Height / 2;
@@ -167,6 +169,17 @@ public sealed class City
     public int WaterSupply { get; private set; }
     public int WaterUsed { get; private set; }
     public int WaterDemand { get; private set; }
+    public int SewageSupply { get; private set; }
+    public int SewageUsed { get; private set; }
+    public int SewageDemand { get; private set; }
+
+    /// <summary>Days of grace before buildings need sewage treatment (new cities, and saves from before sewage).</summary>
+    public const double SewageGraceDays = 10;
+
+    /// <summary>Game time until which buildings work without sewage treatment.</summary>
+    public double SewageGraceUntil { get; private set; }
+
+    public bool SewageGraceActive => Time < SewageGraceUntil;
     public long LastIncome { get; private set; }
     public long LastExpenses { get; private set; }
 
@@ -178,11 +191,13 @@ public sealed class City
     public int[,] PoliceDistance { get; } = new int[Width, Height];
     public int[,] FireDistance { get; } = new int[Width, Height];
     public int[,] HealthDistance { get; } = new int[Width, Height];
+    public int[,] EducationDistance { get; } = new int[Width, Height];
 
     /// <summary>How many more road tiles the coverage extends beyond this tile (-1 = not covered).</summary>
     public int[,] PoliceReach { get; } = new int[Width, Height];
     public int[,] FireReach { get; } = new int[Width, Height];
     public int[,] HealthReach { get; } = new int[Width, Height];
+    public int[,] EducationReach { get; } = new int[Width, Height];
 
     public int MaxServiceRange(BuildingType station) =>
         _buildings.Where(b => b.Type == station).Select(b => b.ServiceRange).DefaultIfEmpty(Defs.Get(station).ServiceRange).Max();
@@ -530,6 +545,7 @@ public sealed class City
         // An empty lot uses nothing yet; the spare power/water check below covers the new house.
         if (b.Level > 0 && !b.Powered) return "Needs electricity";
         if (b.Level > 0 && !b.Watered) return "Needs water";
+        if (b.Level > 0 && !b.Sewered) return "Needs sewage treatment";
         if (next >= HouseLevels.HealthRequiredFrom && !b.HealthCovered)
             return b.HealthOverloaded ? "Hospitals nearby are full: build or upgrade one" : "Needs hospital coverage (by road)";
         if (next >= HouseLevels.PoliceRequiredFrom && !b.PoliceCovered)
@@ -541,6 +557,7 @@ public sealed class City
         var extraWater = HouseLevels.WaterUse(next) - HouseLevels.WaterUse(b.Level);
         if (PowerSupply - PowerUsed < extraPower) return $"Needs {extraPower} MW spare electricity";
         if (WaterSupply - WaterUsed < extraWater) return $"Needs {extraWater} kL spare water";
+        if (!SewageGraceActive && SewageSupply - SewageUsed < extraWater) return $"Needs {extraWater} kL spare sewage treatment";
 
         if (Money < HouseLevels.UpgradeCost[next]) return $"Needs ${HouseLevels.UpgradeCost[next]:N0}";
         if (!HasItems(b.UpgradeRequest))
@@ -739,9 +756,11 @@ public sealed class City
         var police = AssignService(BuildingType.PoliceStation);
         var fire = AssignService(BuildingType.FireStation);
         var health = AssignService(BuildingType.Hospital);
+        var education = AssignService(BuildingType.School);
         ComputeCoverage(BuildingType.PoliceStation, PoliceDistance, PoliceReach);
         ComputeCoverage(BuildingType.FireStation, FireDistance, FireReach);
         ComputeCoverage(BuildingType.Hospital, HealthDistance, HealthReach);
+        ComputeCoverage(BuildingType.School, EducationDistance, EducationReach);
 
         foreach (var b in _buildings.Where(b => b.Type != BuildingType.Road))
         {
@@ -759,6 +778,10 @@ public sealed class City
                 b.HealthBy = ha.Station;
                 b.HealthDistance = b.HealthCovered ? ha.Distance : Unreached;
                 b.HealthOverloaded = !b.HealthCovered && health.InRange.Contains(b);
+                b.EducationCovered = education.Assigned.TryGetValue(b, out var ea);
+                b.EducationBy = ea.Station;
+                b.EducationDistance = b.EducationCovered ? ea.Distance : Unreached;
+                b.EducationOverloaded = !b.EducationCovered && education.InRange.Contains(b);
             }
             else
             {
@@ -768,6 +791,8 @@ public sealed class City
                 b.FireCovered = b.FireDistance != Unreached;
                 b.HealthDistance = BestRoadDistance(b, HealthDistance, HealthReach);
                 b.HealthCovered = b.HealthDistance != Unreached;
+                b.EducationDistance = BestRoadDistance(b, EducationDistance, EducationReach);
+                b.EducationCovered = b.EducationDistance != Unreached;
             }
         }
 
@@ -846,8 +871,9 @@ public sealed class City
 
     private static int PowerPriority(Building b) => b.Type switch
     {
-        BuildingType.WaterPump => 0,
-        BuildingType.PoliceStation or BuildingType.FireStation or BuildingType.Hospital or BuildingType.Warehouse => 1,
+        BuildingType.WaterPump or BuildingType.SewagePlant => 0,
+        BuildingType.PoliceStation or BuildingType.FireStation or BuildingType.Hospital or BuildingType.School
+            or BuildingType.Warehouse => 1,
         _ when b.IsFactory => 2,
         _ => 3
     };
@@ -891,13 +917,34 @@ public sealed class City
         }
 
         ShareUsage(_buildings.Where(b => b.WaterOutput > 0).ToList(), b => b.Connected && b.Powered, WaterUsed, WaterSupply);
+
+        // Sewage: plants only work with electricity; every building makes as much sewage as the
+        // water it gets. During the grace period nothing stops for lack of treatment.
+        SewageSupply = _buildings.Where(b => b.Connected && b.SewageOutput > 0 && b.Powered)
+            .Sum(b => b.SewageOutput);
+        SewageDemand = 0;
+        SewageUsed = 0;
+        foreach (var b in _buildings.Where(b => b.SewageUse > 0).OrderBy(PowerPriority).ThenBy(b => b.Id))
+        {
+            b.Sewered = false;
+            if (!b.Connected || !b.Watered) continue;
+            SewageDemand += b.SewageUse;
+            if (SewageUsed + b.SewageUse <= SewageSupply)
+            {
+                SewageUsed += b.SewageUse;
+                b.Sewered = true;
+            }
+            else if (SewageGraceActive) b.Sewered = true;
+        }
+
+        ShareUsage(_buildings.Where(b => b.SewageOutput > 0).ToList(), b => b.Connected && b.Powered, SewageUsed, SewageSupply);
     }
 
     private static void ShareUsage(List<Building> producers, Func<Building, bool> working, int used, int supply)
     {
         var fraction = supply > 0 ? (double)used / supply : 0;
         foreach (var p in producers)
-            p.OutputUsed = working(p) ? (p.PowerOutput > 0 ? p.PowerOutput : p.WaterOutput) * fraction : 0;
+            p.OutputUsed = working(p) ? p.UtilityOutput * fraction : 0;
     }
 
     /// <summary>
@@ -1020,7 +1067,7 @@ public sealed class City
 
     /// <summary>Houses protected by one station (it reaches them and they fit in its capacity).</summary>
     public HashSet<Building> HousesCoveredBy(Building station) =>
-        _buildings.Where(b => b.Type == BuildingType.House && (b.PoliceBy == station || b.FireBy == station || b.HealthBy == station)).ToHashSet();
+        _buildings.Where(b => b.Type == BuildingType.House && (b.PoliceBy == station || b.FireBy == station || b.HealthBy == station || b.EducationBy == station)).ToHashSet();
 
     /// <summary>Distance (by road) to the station that covers this building best, or Unreached.</summary>
     private int BestRoadDistance(Building b, int[,] dist, int[,] reach)
@@ -1137,6 +1184,7 @@ public sealed class City
         if (!b.PoliceCovered) income *= 0.75; // crime scares tax payers away
         if (!b.FireCovered) income *= 0.9;
         if (!b.HealthCovered) income *= 0.85; // sick residents work (and pay) less
+        if (b.EducationCovered) income *= 1 + HouseLevels.SchoolTaxBonus; // educated residents earn more
         return (int)Math.Round(income);
     }
 
@@ -1390,7 +1438,7 @@ public sealed class City
         if (AutoBuildNeeded(item) == 0) return null;
         if (!_buildings.Any(b => b.Factory?.CanMake(item) == true)) return "Build a Materials Factory";
         if (!_buildings.Any(b => b.Operational && b.Factory?.CanMake(item) == true))
-            return "No working Materials Factory (needs road, power and water)";
+            return "No working Materials Factory (needs road, power, water and sewage)";
         if (!FreeFactoriesFor(item).Any()) return "Waiting for a free slot (send ready items)";
         return Money < item.ProductionCost() ? $"Not enough money (${item.ProductionCost():N0} each)" : null;
     }
@@ -1478,6 +1526,17 @@ public sealed class City
             cooldownEnded = true;
         }
 
+        // Sewage grace ends: from now on, untreated buildings stop.
+        if (SewageGraceUntil > before && SewageGraceUntil <= Time)
+        {
+            Recompute();
+            var text = SewageDemand > SewageSupply
+                ? $"🚽 Sewage grace is over: {SewageDemand - SewageSupply} kL of sewage is untreated and some buildings stopped. Build sewage plants!"
+                : "🚽 Sewage grace is over: your sewage plants treat all the city's sewage.";
+            RaiseMessage(text);
+            if (SewageDemand > SewageSupply && _offline == null) Alert?.Invoke(text, -1, -1);
+        }
+
         // Sick houses that recover now.
         foreach (var h in _buildings.Where(b => b.SickUntil > before && b.SickUntil <= Time))
         {
@@ -1509,7 +1568,7 @@ public sealed class City
             changed = false;
         }
 
-        // Factories with road, power and water produce (in parallel or in sequence, per factory type).
+        // Factories with road, power, water and sewage produce (in parallel or in sequence, per factory type).
         foreach (var b in _buildings)
         {
             if (b.Factory is not { IsProducing: true } f || !b.Operational) continue;
@@ -1672,6 +1731,7 @@ public sealed class City
         TotalInterestEarned = TotalInterestEarned,
         Inventory = Inventory.Where(i => i.Value > 0).ToDictionary(i => i.Key, i => i.Value),
         Xp = Xp,
+        SewageGraceUntil = SewageGraceUntil,
         AutoBuildEnabled = AutoBuildEnabled,
         AutoBuildTargets = AutoBuildTargets.Count == 0 ? null : new Dictionary<string, int>(AutoBuildTargets),
         FinanceToday = Finance.Today,
@@ -1725,6 +1785,10 @@ public sealed class City
         foreach (var (code, qty) in data.AutoBuildTargets ?? new Dictionary<string, int>())
             if (qty > 0 && AutoBuildItems.Any(i => i.Code == code)) AutoBuildTargets[code] = qty;
         AutoBuildEnabled = data.AutoBuildEnabled;
+        // Saves from before sewage existed get the same grace as a new city, starting now.
+        SewageGraceUntil = data.SewageGraceUntil ?? Time + SewageGraceDays;
+        if (data.SewageGraceUntil == null)
+            RaiseMessage($"🚽 New: sewage plants. From day {Math.Ceiling(SewageGraceUntil) + 1:0} buildings need sewage treatment to work — build some before then!");
         Finance.Load(data.FinanceToday, data.FinanceHistory, data.FinanceAllTime, Day);
 
         foreach (var sb in data.Buildings)
@@ -1792,6 +1856,7 @@ public sealed class City
             if (PoliceDistance[b.X, b.Y] != Unreached) sb.AppendLine($"Police: {PoliceDistance[b.X, b.Y]} tiles from station");
             if (FireDistance[b.X, b.Y] != Unreached) sb.AppendLine($"Fire: {FireDistance[b.X, b.Y]} tiles from station");
             if (HealthDistance[b.X, b.Y] != Unreached) sb.AppendLine($"Health: {HealthDistance[b.X, b.Y]} tiles from hospital");
+            if (EducationDistance[b.X, b.Y] != Unreached) sb.AppendLine($"School: {EducationDistance[b.X, b.Y]} tiles from school");
             sb.AppendLine($"Upkeep: ${b.Upkeep}/day");
             return sb.ToString();
         }
@@ -1808,27 +1873,31 @@ public sealed class City
         sb.AppendLine(b.Connected ? "Road: connected ✔" : "Road: ⚠ not connected to the highway");
         if (b.PowerUse > 0) sb.AppendLine($"Electricity: {b.PowerUse} MW {(b.Powered ? "✔" : "⚠ NO POWER")}");
         if (b.WaterUse > 0) sb.AppendLine($"Water: {b.WaterUse} kL {(b.Watered ? "✔" : "⚠ NO WATER")}");
+        if (b.SewageUse > 0)
+            sb.AppendLine($"Sewage: {b.SewageUse} kL {(!b.Watered ? "" : !b.Sewered ? "⚠ NOT TREATED" : SewageGraceActive ? "✔ (grace period)" : "✔")}");
         if (b.PowerOutput > 0) sb.AppendLine($"Produces: {b.PowerOutput} MW");
         if (b.WaterOutput > 0) sb.AppendLine($"Produces: {b.WaterOutput} kL {(b.Operational ? "" : "(stopped)")}");
+        if (b.SewageOutput > 0) sb.AppendLine($"Treats: {b.SewageOutput} kL of sewage {(b.Operational ? "" : "(stopped)")}");
         if (b.ServiceRange > 0)
         {
             if (!b.Operational)
-                sb.AppendLine($"Covers: {b.ServiceRange} road tiles (inactive)\n🛡 Protects nothing right now (needs road, power and water)");
+                sb.AppendLine($"Covers: {b.ServiceRange} road tiles (inactive)\n🛡 Serves nothing right now (needs road, power, water and sewage)");
             else
             {
                 sb.AppendLine(b.ServiceFull
                     ? $"Covers: {Math.Max(0, b.EffectiveRange)} of {b.ServiceRange} road tiles (⚠ full)"
                     : $"Covers: {b.ServiceRange} road tiles");
-                sb.AppendLine($"🛡 Protects {HousesCoveredBy(b).Count} house(s): {b.ServiceLoad:N0} / {b.ServiceCapacity:N0} residents");
+                sb.AppendLine($"🛡 Serves {HousesCoveredBy(b).Count} house(s): {b.ServiceLoad:N0} / {b.ServiceCapacity:N0} residents");
                 if (b.ServiceFull)
                     sb.AppendLine("  Houses further away are left out: build another station or upgrade this one.");
             }
         }
-        if (b.PowerOutput > 0 || b.WaterOutput > 0)
+        if (b.UtilityOutput > 0)
         {
             var unit = b.PowerOutput > 0 ? "MW" : "kL";
-            var rate = b.PowerOutput > 0 ? UtilityCosts.PerMwUsed : UtilityCosts.PerKlUsed;
-            sb.AppendLine($"In use: {b.OutputUsed:0.#} of {(b.PowerOutput > 0 ? b.PowerOutput : b.WaterOutput)} {unit}");
+            var rate = b.PowerOutput > 0 ? UtilityCosts.PerMwUsed
+                : b.WaterOutput > 0 ? UtilityCosts.PerKlUsed : UtilityCosts.PerSewageKlUsed;
+            sb.AppendLine($"In use: {b.OutputUsed:0.#} of {b.UtilityOutput} {unit}");
             sb.AppendLine($"Cost: ${b.Upkeep} base + ${rate:0.##}/{unit} used = ${b.DailyCost}/day");
         }
         else if (b.Upkeep > 0) sb.AppendLine($"Upkeep: ${b.Upkeep}/day");
@@ -1845,10 +1914,11 @@ public sealed class City
                 sb.AppendLine($"Next: {FacilityLevels.Names[n]} (Lv {n}) for ${FacilityLevels.UpgradeCost(b.Def, n):N0}");
                 if (next.PowerOutput > 0) sb.AppendLine($"  Output: {b.PowerOutput} → {next.PowerOutput} MW");
                 if (next.WaterOutput > 0) sb.AppendLine($"  Output: {b.WaterOutput} → {next.WaterOutput} kL");
+                if (next.SewageOutput > 0) sb.AppendLine($"  Treatment: {b.SewageOutput} → {next.SewageOutput} kL");
                 if (next.ServiceRange > 0) sb.AppendLine($"  Coverage: {b.ServiceRange} → {next.ServiceRange} road tiles");
                 if (next.ServiceCapacity > 0) sb.AppendLine($"  Capacity: {b.ServiceCapacity:N0} → {next.ServiceCapacity:N0} residents");
                 if (next.PowerUse > 0) sb.AppendLine($"  Electricity: {b.PowerUse} → {next.PowerUse} MW");
-                sb.AppendLine(b.PowerOutput > 0 || b.WaterOutput > 0
+                sb.AppendLine(b.UtilityOutput > 0
                     ? $"  Base upkeep: ${b.Upkeep} → ${next.Upkeep}/day (+ usage)"
                     : $"  Upkeep: ${b.Upkeep} → ${next.Upkeep}/day");
             }
@@ -1862,7 +1932,7 @@ public sealed class City
             sb.AppendLine(factory.ProducesInParallel
                 ? $"Production: parallel — all {factory.QueueSize} slots work at once"
                 : $"Production: sequential — one item at a time, {factory.QueueSize} queue slots");
-            if (!b.Operational) sb.AppendLine("⚠ Production stopped (needs road, power and water)");
+            if (!b.Operational) sb.AppendLine("⚠ Production stopped (needs road, power, water and sewage)");
         }
 
         if (b.Type == BuildingType.Warehouse)
@@ -1886,6 +1956,8 @@ public sealed class City
                 : b.PoliceOverloaded ? "Police: ✘ stations nearby are full (-25% tax)" : "Police: ✘ not covered (-25% tax)");
             sb.AppendLine(b.FireCovered ? $"Fire: ✔ ({b.FireDistance} road tiles)"
                 : b.FireOverloaded ? "Fire: ✘ stations nearby are full (-10% tax)" : "Fire: ✘ not covered (-10% tax)");
+            sb.AppendLine(b.EducationCovered ? $"School: ✔ ({b.EducationDistance} road tiles, +{HouseLevels.SchoolTaxBonus:P0} tax)"
+                : b.EducationOverloaded ? "School: ✘ schools nearby are full" : "School: ✘ not covered (a school adds tax)");
             sb.AppendLine(b.HealthCovered ? $"Health: ✔ ({b.HealthDistance} road tiles)"
                 : b.HealthOverloaded ? "Health: ✘ hospitals nearby are full (-15% tax)" : "Health: ✘ not covered (-15% tax)");
             sb.AppendLine($"Uses {HouseLevels.ServiceLoad(b.Level)} of a station's / hospital's capacity");

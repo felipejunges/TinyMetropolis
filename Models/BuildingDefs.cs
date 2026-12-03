@@ -26,7 +26,9 @@ public enum BuildingType
     Ruin,
     PoliceStation,
     FireStation,
-    Hospital
+    Hospital,
+    School,
+    SewagePlant
 }
 
 /// <summary>Static data describing a kind of construction.</summary>
@@ -42,7 +44,8 @@ public sealed record BuildingDef(
     int PowerOutput,
     int WaterOutput,
     int ServiceRange,
-    string Description);
+    string Description,
+    int SewageOutput = 0);
 
 public static class Defs
 {
@@ -78,6 +81,12 @@ public static class Defs
             "Protects up to 600 residents in houses up to 7 road tiles away (nearest first)."),
         [BuildingType.Hospital] = new(BuildingType.Hospital, "Hospital", 2, 2, 2500, 30, 6, 4, 0, 0, 8,
             "Treats up to 600 residents in houses up to 8 road tiles away (nearest first)."),
+        [BuildingType.School] = new(BuildingType.School, "School", 2, 2, 2200, 20, 4, 2, 0, 0, 8,
+            $"Teaches up to 600 residents in houses up to 8 road tiles away (nearest first): +{HouseLevels.SchoolTaxBonus:P0} tax from them."),
+        [BuildingType.SewagePlant] = new(BuildingType.SewagePlant, "Sewage Plant", 2, 2, 2000, 10, 4, 0, 0, 0, 0,
+            $"Treats 40 kL of sewage (every building makes as much sewage as the water it uses). Needs electricity. " +
+            $"Costs a base upkeep plus ${UtilityCosts.PerSewageKlUsed:0.##}/day per kL treated.",
+            SewageOutput: 40),
     };
 
     public static BuildingDef Get(BuildingType type) => All[type];
@@ -86,6 +95,9 @@ public static class Defs
 public static class HouseLevels
 {
     public const int MaxLevel = 5;
+
+    /// <summary>Extra tax paid by houses covered by a school (educated residents earn more).</summary>
+    public const double SchoolTaxBonus = 0.2;
 
     /// <summary>House level from which hospital coverage is required to upgrade.</summary>
     public const int HealthRequiredFrom = 3;
@@ -120,7 +132,7 @@ public static class HouseLevels
     public static int PowerUse(int level) => level == 0 ? 0 : 1 + level * 2;
     public static int WaterUse(int level) => level * 2;
 
-    /// <summary>How much of a police / fire station's or hospital's capacity a house uses (its residents).</summary>
+    /// <summary>How much of a police / fire station's, hospital's or school's capacity a house uses (its residents).</summary>
     public static int ServiceLoad(int level) => Residents[Math.Clamp(level, 0, MaxLevel)];
 }
 
@@ -137,14 +149,15 @@ public static class WarehouseLevels
         Specials.All.Select(s => (s, nextLevel - 1)).ToArray();
 }
 
-/// <summary>Running cost of power plants and water pumps: base upkeep + a price per unit actually used.</summary>
+/// <summary>Running cost of power plants, water pumps and sewage plants: base upkeep + a price per unit actually used.</summary>
 public static class UtilityCosts
 {
     public const double PerMwUsed = 0.5;
     public const double PerKlUsed = 0.25;
+    public const double PerSewageKlUsed = 0.2;
 }
 
-/// <summary>Upgrades of police / fire stations, hospitals, power plants and water pumps.</summary>
+/// <summary>Upgrades of police / fire stations, hospitals, schools, power plants, water pumps and sewage plants.</summary>
 public static class FacilityLevels
 {
     public const int MaxLevel = 4;
@@ -156,14 +169,15 @@ public static class FacilityLevels
     private static readonly double[] UpkeepMult = { 0, 1, 1.4, 1.9, 2.6 };
     private static readonly int[] PowerUseBonus = { 0, 0, 1, 2, 3 };
 
-    /// <summary>Police / fire stations and hospitals: how many residents one can protect.</summary>
+    /// <summary>Police / fire stations, hospitals and schools: how many residents one can serve.</summary>
     private static readonly int[] Capacity = { 0, 600, 1200, 2000, 3200 };
 
     /// <summary>Price to reach a level, as a multiple of the build price.</summary>
     private static readonly double[] CostMult = { 0, 0, 1.0, 2.0, 3.5 };
 
     public static bool IsUpgradable(BuildingType t) =>
-        t is BuildingType.PoliceStation or BuildingType.FireStation or BuildingType.Hospital or BuildingType.PowerPlant or BuildingType.WaterPump;
+        t is BuildingType.PoliceStation or BuildingType.FireStation or BuildingType.Hospital or BuildingType.School
+            or BuildingType.PowerPlant or BuildingType.WaterPump or BuildingType.SewagePlant;
 
     private static int L(int level) => Math.Clamp(level, 1, MaxLevel);
 
@@ -172,6 +186,7 @@ public static class FacilityLevels
     public static int ServiceCapacity(BuildingDef d, int level) => d.ServiceRange == 0 ? 0 : Capacity[L(level)];
     public static int PowerOutput(BuildingDef d, int level) => (int)Math.Round(d.PowerOutput * OutputMult[L(level)]);
     public static int WaterOutput(BuildingDef d, int level) => (int)Math.Round(d.WaterOutput * OutputMult[L(level)]);
+    public static int SewageOutput(BuildingDef d, int level) => (int)Math.Round(d.SewageOutput * OutputMult[L(level)]);
     public static int Upkeep(BuildingDef d, int level) => (int)Math.Round(d.Upkeep * UpkeepMult[L(level)]);
     public static int PowerUse(BuildingDef d, int level) => d.PowerUse == 0 ? 0 : d.PowerUse + PowerUseBonus[L(level)];
 }
