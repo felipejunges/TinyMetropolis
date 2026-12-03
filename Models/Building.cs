@@ -41,6 +41,9 @@ public sealed class Building
     /// <summary>Game time (days) when the house may upgrade again.</summary>
     public double NextUpgradeTime { get; set; }
 
+    /// <summary>Houses: game time (days) when a newly asked-for request arrives (hidden until then).</summary>
+    public double RequestReadyTime { get; set; }
+
     /// <summary>Production queue and settings (factories only).</summary>
     public Factory? Factory { get; }
 

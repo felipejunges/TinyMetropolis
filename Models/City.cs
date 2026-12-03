@@ -215,7 +215,12 @@ public sealed class City
     public static double ProductionDays(IItem item) => item.ProductionSeconds() / SecondsPerDay;
 
     public double CooldownLeft(Building b) => Math.Max(0, b.NextUpgradeTime - Time);
-    public bool AnyCooldown => _buildings.Any(b => b.Type == BuildingType.House && b.NextUpgradeTime > Time);
+
+    /// <summary>Days until a house's newly asked-for request arrives (0 = it is here).</summary>
+    public double RequestWaitLeft(Building b) => Math.Max(0, b.RequestReadyTime - Time);
+
+    /// <summary>A house is waiting: residents settling in, or a new request on its way.</summary>
+    public bool AnyCooldown => _buildings.Any(b => b.Type == BuildingType.House && (b.NextUpgradeTime > Time || b.RequestReadyTime > Time));
 
     public event Action? Changed;
     public event Action<string>? Message;
@@ -498,6 +503,7 @@ public sealed class City
 
         var next = b.Level + 1;
         if (CooldownLeft(b) > 0) return $"Residents are settling in: ready in {FormatDuration(CooldownLeft(b))}";
+        if (RequestWaitLeft(b) > 0) return $"Waiting for the new request: arrives in {FormatDuration(RequestWaitLeft(b))}";
         if (!b.Connected) return "Needs a road connection to the highway";
         // An empty lot uses nothing yet; the spare power/water check below covers the new house.
         if (b.Level > 0 && !b.Powered) return "Needs electricity";
@@ -574,10 +580,15 @@ public sealed class City
     {
         if (house.Type != BuildingType.House) return "Only houses have requests";
         if (house.Level >= HouseLevels.MaxLevel) return "Already at maximum level";
+        if (CooldownLeft(house) > 0) return "Residents are still settling in";
+        if (RequestWaitLeft(house) > 0) return $"A new request arrives in {FormatDuration(RequestWaitLeft(house))}";
         return Money < RerollCost(house) ? $"Needs ${RerollCost(house):N0}" : null;
     }
 
-    /// <summary>Pays for a different random request (tries a few times to avoid getting the same one).</summary>
+    /// <summary>
+    /// Pays for a different random request (tries a few times to avoid getting the same one).
+    /// The new request is picked now but stays hidden for <see cref="HouseLevels.RequestDelayDays"/>.
+    /// </summary>
     public bool TryReroll(Building house, out string? error)
     {
         error = CheckReroll(house);
@@ -591,6 +602,7 @@ public sealed class City
             if (Key() != old) break;
         }
 
+        house.RequestReadyTime = Time + HouseLevels.RequestDelayDays[house.Level + 1];
         RaiseChanged();
         return true;
     }
@@ -598,7 +610,7 @@ public sealed class City
     /// <summary>True when the warehouses hold every product the house needs for its next level.</summary>
     public bool HasUpgradeItems(Building b) =>
         b.Type == BuildingType.House && b.Level < HouseLevels.MaxLevel && CooldownLeft(b) <= 0 &&
-        HasItems(b.UpgradeRequest);
+        RequestWaitLeft(b) <= 0 && HasItems(b.UpgradeRequest);
 
     public string? CheckRebuild(Building ruin)
     {
@@ -1335,7 +1347,15 @@ public sealed class City
     {
         var previousDay = Day;
         Time += seconds / SecondsPerDay;
-        var cooldownEnded = _buildings.Any(b => b.NextUpgradeTime > Time - seconds / SecondsPerDay && b.NextUpgradeTime <= Time);
+        var before = Time - seconds / SecondsPerDay;
+        var cooldownEnded = _buildings.Any(b => b.NextUpgradeTime > before && b.NextUpgradeTime <= Time);
+
+        // Newly asked-for requests that arrive now.
+        foreach (var h in _buildings.Where(b => b.RequestReadyTime > before && b.RequestReadyTime <= Time))
+        {
+            RaiseMessage($"📝 The house at ({h.X},{h.Y}) has a new request: {HouseLevels.ItemsText(h.UpgradeRequest)}.");
+            cooldownEnded = true;
+        }
 
         var changed = cooldownEnded;
 
@@ -1527,6 +1547,7 @@ public sealed class City
             Y = b.Y,
             Level = b.Level,
             NextUpgradeTime = b.NextUpgradeTime,
+            RequestReadyTime = b.RequestReadyTime,
             UpgradeRequest = b.UpgradeRequest.Count == 0 ? null
                 : b.UpgradeRequest.ToDictionary(r => r.Item.Code, r => r.Quantity),
             ClearTime = b.ClearTime,
@@ -1581,6 +1602,7 @@ public sealed class City
             var b = AddBuilding(sb.Type, sb.X, sb.Y, sb.IsHighway);
             b.Level = Math.Clamp(sb.Level, b.Type == BuildingType.House ? 0 : 1, b.MaxLevel);
             b.NextUpgradeTime = sb.NextUpgradeTime;
+            b.RequestReadyTime = sb.RequestReadyTime;
             if (b.Type == BuildingType.House)
             {
                 foreach (var (code, qty) in sb.UpgradeRequest ?? new Dictionary<string, int>())
@@ -1733,6 +1755,8 @@ public sealed class City
             sb.AppendLine($"Tax income: ${HouseIncome(b):N0}/day");
             if (CooldownLeft(b) > 0 && b.Level < HouseLevels.MaxLevel)
                 sb.AppendLine($"⏳ Next upgrade in {FormatDuration(CooldownLeft(b))}");
+            if (RequestWaitLeft(b) > 0 && b.Level < HouseLevels.MaxLevel)
+                sb.AppendLine($"📝 New request arrives in {FormatDuration(RequestWaitLeft(b))}");
 
             if (b.Level < HouseLevels.MaxLevel)
             {
@@ -1742,6 +1766,7 @@ public sealed class City
                 sb.AppendLine($"  {HouseLevels.Residents[n]} residents");
                 sb.AppendLine(HouseLevels.UpgradeCost[n] > 0 ? $"  Cost: ${HouseLevels.UpgradeCost[n]:N0}" : "  Cost: free");
                 sb.AppendLine(CooldownLeft(b) > 0 ? "  Items: revealed when residents settle in"
+                    : RequestWaitLeft(b) > 0 ? "  Items: revealed when the new request arrives"
                     : b.UpgradeRequest.Count == 0 ? "  Items: none"
                     : "  Items: see the list below");
                 if (HouseLevels.CooldownDays[n] > 0)

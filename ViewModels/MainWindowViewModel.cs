@@ -798,7 +798,8 @@ public partial class MainWindowViewModel : ViewModelBase
         if (IsRuinSelected) RefreshSelection(); // live "cleared in" countdown
 
         // Keep the cooldown countdown of the selected house live.
-        if (IsHouseSelected && SelectedBuilding != null && City.CooldownLeft(SelectedBuilding) > 0)
+        if (IsHouseSelected && SelectedBuilding != null &&
+            (City.CooldownLeft(SelectedBuilding) > 0 || City.RequestWaitLeft(SelectedBuilding) > 0))
             RefreshSelection();
 
         DayProgressValue = City.DayProgress * 100;
@@ -1181,7 +1182,7 @@ public partial class MainWindowViewModel : ViewModelBase
         IsHouseSelected = b?.Type == BuildingType.House;
         // The request stays secret while the residents settle in (cooldown).
         // Warehouses always show the special items for their next level.
-        var revealed = b is { Type: BuildingType.House } && City.CooldownLeft(b) <= 0;
+        var revealed = b is { Type: BuildingType.House } && City.CooldownLeft(b) <= 0 && City.RequestWaitLeft(b) <= 0;
         IEnumerable<(IItem Item, int Quantity)> needed =
             revealed ? b!.UpgradeRequest
             : b is { Type: BuildingType.Warehouse } && b.Level < WarehouseLevels.MaxLevel ? WarehouseLevels.UpgradeItems(b.Level + 1)
@@ -1197,7 +1198,9 @@ public partial class MainWindowViewModel : ViewModelBase
         HasHouseRequest = HouseRequest.Count > 0;
         CanReroll = b != null && IsHouseSelected && City.CheckReroll(b) == null;
         ShowReroll = b != null && IsHouseSelected && b.Level < HouseLevels.MaxLevel && City.CooldownLeft(b) <= 0;
-        RerollText = b != null && IsHouseSelected ? $"🔄 New request (${City.RerollCost(b):N0})" : "";
+        RerollText = b == null || !IsHouseSelected ? ""
+            : City.RequestWaitLeft(b) > 0 ? $"📝 New request in {City.FormatDuration(City.RequestWaitLeft(b))}"
+            : $"🔄 New request (${City.RerollCost(b):N0})";
         IsUpgradableSelected = b?.IsUpgradable == true;
         if (b is { Type: BuildingType.PoliceStation or BuildingType.FireStation })
         {
@@ -1466,7 +1469,7 @@ public partial class MainWindowViewModel : ViewModelBase
     {
         if (SelectedBuilding is not { } house) return;
         if (City.TryReroll(house, out var error))
-            Log($"🔄 New request: {HouseLevels.ItemsText(house.UpgradeRequest)}.");
+            Log($"🔄 Asked the house at ({house.X},{house.Y}) for a new request: it arrives in {City.FormatDuration(City.RequestWaitLeft(house))}.");
         else
             Log(error!);
     }

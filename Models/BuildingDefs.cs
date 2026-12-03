@@ -108,6 +108,9 @@ public static class HouseLevels
     /// <summary>Game days a house must wait after reaching a level before it can upgrade again.</summary>
     public static readonly int[] CooldownDays = { 0, 20, 40, 60, 100, 0 };
 
+    /// <summary>Game days to wait for a new request after paying for one, by the level it is for.</summary>
+    public static readonly double[] RequestDelayDays = { 0, 1, 1, 2, 3, 4 };
+
     public static int PowerUse(int level) => level == 0 ? 0 : 1 + level * 2;
     public static int WaterUse(int level) => level * 2;
 

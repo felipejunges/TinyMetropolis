@@ -56,6 +56,7 @@ public sealed class SavedBuilding
     public int Y { get; set; }
     public int Level { get; set; } = 1;
     public double NextUpgradeTime { get; set; }
+    public double RequestReadyTime { get; set; }
     public Dictionary<string, int>? UpgradeRequest { get; set; }
     public double ClearTime { get; set; }
     public bool IsHighway { get; set; }
