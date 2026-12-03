@@ -31,6 +31,9 @@ public sealed class City
     public const int DaysPerMonth = 30;
     public const int TaxPerResident = 4;
 
+    /// <summary>Day of the year (0-based) of December 25: 11 months of 30 days, plus 24.</summary>
+    public const int ChristmasDayOfYear = 11 * DaysPerMonth + 24;
+
     private static readonly string[] MonthNames =
         { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };
 
@@ -224,6 +227,9 @@ public sealed class City
 
     public event Action? Changed;
     public event Action<string>? Message;
+
+    /// <summary>December 25: the city got a special item as a gift. Not raised offline (see the report).</summary>
+    public event Action<IItem>? ChristmasGift;
 
     /// <summary>A special item was found while delivering (special, delivered item). Not raised offline.</summary>
     public event Action<IItem, IItem>? SpecialFound;
@@ -1004,6 +1010,20 @@ public sealed class City
     }
 
     /// <summary>Daily settlement: taxes, upkeep and random events.</summary>
+    /// <summary>
+    /// Every December 25 the city gets a random special item. It is a gift, so it is stored
+    /// even when the warehouses are full (that only stops deliveries until there is room).
+    /// </summary>
+    private void GiveChristmasGift()
+    {
+        var gift = Specials.All[_rng.Next(Specials.All.Length)];
+        Inventory[gift.Code] = Count(gift) + 1;
+        RaiseMessage($"🎄 Merry Christmas! The city got a {gift.Name} as a gift. Use it to upgrade warehouses.");
+        if (_offline != null) _offline.Gifts.Add(gift.Name);
+        else ChristmasGift?.Invoke(gift);
+        RaiseChanged();
+    }
+
     private void AdvanceDay()
     {
         FillMissingRequests();
@@ -1425,6 +1445,7 @@ public sealed class City
         for (var d = previousDay; d < Day; d++)
         {
             AdvanceDay(); // raises Changed through Recompute()
+            if ((d + 1) % (DaysPerMonth * 12) == ChristmasDayOfYear) GiveChristmasGift();
             changed = false;
         }
 

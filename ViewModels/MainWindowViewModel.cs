@@ -578,6 +578,7 @@ public partial class MainWindowViewModel : ViewModelBase
         City.Alert += OnAlert;
         City.LevelUp += (_, text) => OnLevelUp(text);
         City.SpecialFound += OnSpecialFound;
+        City.ChristmasGift += OnChristmasGift;
         OnCityChanged();
 
         _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(33) };
@@ -671,6 +672,16 @@ public partial class MainWindowViewModel : ViewModelBase
     }
 
     private bool _toastOpensWarehouse;
+
+    /// <summary>December 25 gift: green pop-up; clicking opens the warehouse tab.</summary>
+    private void OnChristmasGift(IItem gift)
+    {
+        OnAlert($"🎄 Merry Christmas! The city got a {gift.Name} as a gift!", -1, -1);
+        ToastHint = "Special items upgrade warehouses · click to open the warehouse";
+        ToastBackground = SuccessBackground;
+        ToastBorder = SuccessBorder;
+        _toastOpensWarehouse = true;
+    }
 
     private void OnAlert(string text, int x, int y)
     {

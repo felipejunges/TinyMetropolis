@@ -21,6 +21,8 @@ public sealed class OfflineReport
     public long InterestEarned { get; set; }
     public long InterestPaid { get; set; }
     public int FullFactories { get; set; }
+    /// <summary>Christmas gifts received while away (special item names).</summary>
+    public List<string> Gifts { get; } = new();
 
     public static string FormatRealTime(TimeSpan t) =>
         t.TotalDays >= 1 ? $"{(int)t.TotalDays}d {t.Hours}h" :
@@ -50,6 +52,8 @@ public sealed class OfflineReport
                 sb.AppendLine($"  • {n} {p}");
         }
 
+        foreach (var gift in Gifts)
+            sb.AppendLine($"\n🎄 Merry Christmas! The city got a {gift} as a gift.");
         if (CooldownsFinished > 0)
             sb.AppendLine($"\n🏠 {CooldownsFinished} house(s) are ready to evolve again.");
         if (FullFactories > 0)
