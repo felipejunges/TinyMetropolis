@@ -714,6 +714,7 @@ public partial class MainWindowViewModel : ViewModelBase
         if (_toastOpensWarehouse)
         {
             SideTabIndex = WarehouseTab;
+            SetRightPanelAutoOpen(true); // show it even when the side panel is hidden
             return;
         }
 
@@ -828,6 +829,7 @@ public partial class MainWindowViewModel : ViewModelBase
     partial void OnSelectedBuildingChanged(Building? value)
     {
         if (value != null) SideTabIndex = InspectorTab;
+        SetRightPanelAutoOpen(value != null); // a hidden side panel follows the selection
         RefreshSelection();
     }
 
@@ -1092,8 +1094,67 @@ public partial class MainWindowViewModel : ViewModelBase
             if (_settings.FactoryInfoExpanded == value) return;
             _settings.FactoryInfoExpanded = value;
             OnPropertyChanged();
-            if (!Design.IsDesignMode) _settings.Save();
+            SaveSettings();
         }
+    }
+
+    // Side panels: both slide in and out (Width transitions in MainWindow.axaml); each state is remembered.
+    private const double LeftPanelFullWidth = 215;
+    private const double RightPanelFullWidth = 330;
+
+    /// <summary>Right panel open for now although not pinned (something is selected, or the warehouse was asked for).</summary>
+    private bool _rightPanelAutoOpen;
+
+    public bool IsRightPanelOpen => _settings.RightPanelVisible || _rightPanelAutoOpen;
+    public double LeftPanelWidth => _settings.LeftPanelVisible ? LeftPanelFullWidth : 0;
+    public double RightPanelWidth => IsRightPanelOpen ? RightPanelFullWidth : 0;
+    public string LeftToggleText => _settings.LeftPanelVisible ? "◀" : "▶";
+    public string RightToggleText => IsRightPanelOpen ? "▶" : "◀";
+
+    [RelayCommand]
+    private void ToggleLeftPanel()
+    {
+        _settings.LeftPanelVisible = !_settings.LeftPanelVisible;
+        SaveSettings();
+        OnPropertyChanged(nameof(LeftPanelWidth));
+        OnPropertyChanged(nameof(LeftToggleText));
+    }
+
+    /// <summary>
+    /// Hiding unpins the panel and closes it now (even with a selection: it comes back on the next one).
+    /// Showing pins it open.
+    /// </summary>
+    [RelayCommand]
+    private void ToggleRightPanel()
+    {
+        if (IsRightPanelOpen)
+        {
+            _settings.RightPanelVisible = false;
+            _rightPanelAutoOpen = false;
+        }
+        else _settings.RightPanelVisible = true;
+
+        SaveSettings();
+        RaiseRightPanelChanged();
+    }
+
+    private void SetRightPanelAutoOpen(bool open)
+    {
+        if (_rightPanelAutoOpen == open) return;
+        _rightPanelAutoOpen = open;
+        RaiseRightPanelChanged();
+    }
+
+    private void RaiseRightPanelChanged()
+    {
+        OnPropertyChanged(nameof(IsRightPanelOpen));
+        OnPropertyChanged(nameof(RightPanelWidth));
+        OnPropertyChanged(nameof(RightToggleText));
+    }
+
+    private void SaveSettings()
+    {
+        if (!Design.IsDesignMode) _settings.Save();
     }
 
     /// <summary>Header of the folding factory information: its name, and a warning when it is stopped.</summary>

@@ -18,6 +18,12 @@ public sealed class AppSettings
     /// <summary>Inspector: whether the factory information panel is open.</summary>
     public bool FactoryInfoExpanded { get; set; } = true;
 
+    /// <summary>Build panel (left) shown.</summary>
+    public bool LeftPanelVisible { get; set; } = true;
+
+    /// <summary>Side panel (right) pinned open. When false it opens only while a construction is selected.</summary>
+    public bool RightPanelVisible { get; set; } = true;
+
     public static AppSettings Load()
     {
         try

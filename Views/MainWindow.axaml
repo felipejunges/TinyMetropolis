@@ -133,7 +133,13 @@
         </Border>
 
         <!-- Left: build tools -->
-        <Border DockPanel.Dock="Left" Classes="panel" Width="215" Padding="8" BorderBrush="#333A43" BorderThickness="0,0,1,0">
+        <Border DockPanel.Dock="Left" Width="{Binding LeftPanelWidth}" ClipToBounds="True">
+            <Border.Transitions>
+                <Transitions>
+                    <DoubleTransition Property="Width" Duration="0:0:0.22" Easing="CubicEaseOut"/>
+                </Transitions>
+            </Border.Transitions>
+        <Border Classes="panel" Width="215" HorizontalAlignment="Right" Padding="8" BorderBrush="#333A43" BorderThickness="0,0,1,0">
             <DockPanel>
                 <StackPanel DockPanel.Dock="Bottom" Spacing="6">
                     <TextBlock Classes="label" Text="MAP OVERLAY"/>
@@ -189,9 +195,16 @@
                 </ScrollViewer>
             </DockPanel>
         </Border>
+        </Border>
 
         <!-- Right: inspector / warehouse / news -->
-        <Border DockPanel.Dock="Right" Classes="panel" Width="330" Padding="6" BorderBrush="#333A43" BorderThickness="1,0,0,0">
+        <Border DockPanel.Dock="Right" Width="{Binding RightPanelWidth}" ClipToBounds="True">
+            <Border.Transitions>
+                <Transitions>
+                    <DoubleTransition Property="Width" Duration="0:0:0.22" Easing="CubicEaseOut"/>
+                </Transitions>
+            </Border.Transitions>
+        <Border Classes="panel" Width="330" HorizontalAlignment="Left" Padding="6" BorderBrush="#333A43" BorderThickness="1,0,0,0">
             <TabControl Padding="0,6,0,0" SelectedIndex="{Binding SideTabIndex}">
                 <TabItem Header="Inspector">
                     <ScrollViewer>
@@ -436,6 +449,7 @@
                 </TabItem>
             </TabControl>
         </Border>
+        </Border>
 
         <!-- Center: the map -->
         <Grid>
@@ -460,6 +474,16 @@
                             Foreground="White" BorderThickness="0" VerticalAlignment="Top" Margin="0,4,4,0"/>
                 </Grid>
             </Border>
+
+            <!-- Side panel toggles (the panels slide in and out) -->
+            <Button HorizontalAlignment="Left" VerticalAlignment="Center" Padding="3,14" Margin="0"
+                    Content="{Binding LeftToggleText}" Command="{Binding ToggleLeftPanelCommand}"
+                    Background="#CC1F242B" BorderBrush="#333A43" BorderThickness="0,1,1,1" CornerRadius="0,6,6,0"
+                    FontSize="11" ToolTip.Tip="Show / hide the build panel"/>
+            <Button HorizontalAlignment="Right" VerticalAlignment="Center" Padding="3,14" Margin="0"
+                    Content="{Binding RightToggleText}" Command="{Binding ToggleRightPanelCommand}"
+                    Background="#CC1F242B" BorderBrush="#333A43" BorderThickness="1,1,0,1" CornerRadius="6,0,0,6"
+                    FontSize="11" ToolTip.Tip="Show / hide the side panel. While hidden, it opens by itself when you select a construction."/>
         </Grid>
     </DockPanel>
 
