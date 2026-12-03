@@ -1052,6 +1052,26 @@ public partial class MainWindowViewModel : ViewModelBase
               $"{toMake} item(s) still to order · cash ${City.Money:N0}";
     }
 
+    // ------------------------------------------------------------ preferences
+
+    private readonly AppSettings _settings = Design.IsDesignMode ? new AppSettings() : AppSettings.Load();
+
+    /// <summary>Inspector: factory information open or folded (remembered between sessions).</summary>
+    public bool IsFactoryInfoExpanded
+    {
+        get => _settings.FactoryInfoExpanded;
+        set
+        {
+            if (_settings.FactoryInfoExpanded == value) return;
+            _settings.FactoryInfoExpanded = value;
+            OnPropertyChanged();
+            if (!Design.IsDesignMode) _settings.Save();
+        }
+    }
+
+    /// <summary>Header of the folding factory information: its name, and a warning when it is stopped.</summary>
+    [ObservableProperty] private string _factoryInfoHeader = "";
+
     // --------------------------------------------------------------- finances
 
     [ObservableProperty] private bool _isFinanceVisible;
@@ -1269,6 +1289,7 @@ public partial class MainWindowViewModel : ViewModelBase
         }
 
         SelectedInfo = City.Describe(b);
+        FactoryInfoHeader = b.IsFactory ? b.DisplayName + (b.Operational ? "" : "  ·  ⚠ stopped") : "";
         var upgradeError = IsUpgradableSelected ? City.CheckUpgrade(b) : "";
         CanUpgrade = upgradeError == null;
         UpgradeHint = !IsUpgradableSelected ? "" : upgradeError ?? "Ready to upgrade!";

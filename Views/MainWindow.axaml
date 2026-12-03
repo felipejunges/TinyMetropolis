@@ -184,7 +184,17 @@
                 <TabItem Header="Inspector">
                     <ScrollViewer>
                         <StackPanel Spacing="8" Margin="4,0,8,0">
-                            <TextBlock Text="{Binding SelectedInfo}" TextWrapping="Wrap" FontSize="13"/>
+                            <TextBlock Text="{Binding SelectedInfo}" TextWrapping="Wrap" FontSize="13"
+                                       IsVisible="{Binding !IsFactorySelected}"/>
+                            <!-- Factories: the information folds away to leave room for the slots -->
+                            <Expander IsVisible="{Binding IsFactorySelected}" IsExpanded="{Binding IsFactoryInfoExpanded}"
+                                      HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="10,6">
+                                <Expander.Header>
+                                    <TextBlock Text="{Binding FactoryInfoHeader}" FontWeight="SemiBold" FontSize="13"
+                                               TextTrimming="CharacterEllipsis"/>
+                                </Expander.Header>
+                                <TextBlock Text="{Binding SelectedInfo}" TextWrapping="Wrap" FontSize="13"/>
+                            </Expander>
 
                             <!-- House upgrade -->
                             <StackPanel Spacing="6" IsVisible="{Binding IsUpgradableSelected}">
@@ -258,7 +268,8 @@
                                         <DataTemplate x:DataType="vm:SlotViewModel">
                                             <Border Background="#262C34" CornerRadius="6" Padding="10,7" Margin="0,0,0,5"
                                                     BorderBrush="{Binding StateBrush}" BorderThickness="2,0,0,0">
-                                                <Grid ColumnDefinitions="22,Auto,*,Auto" RowDefinitions="Auto,Auto">
+                                                <!-- Fixed rows/columns: free, waiting, producing and ready slots are all the same size -->
+                                                <Grid ColumnDefinitions="22,38,*,Auto" RowDefinitions="38,10">
                                                     <TextBlock Text="{Binding Icon}" Foreground="{Binding StateBrush}" FontSize="15"
                                                                VerticalAlignment="Center"/>
                                                     <Image Grid.Column="1" Source="{Binding Image}" IsVisible="{Binding HasImage}"
@@ -276,9 +287,9 @@
                                                             ToolTip.Tip="Produce earlier" FontSize="10" Padding="6,2"/>
                                                     <Button Grid.Column="3" Content="🚚 Send" Command="{Binding SendCommand}"
                                                             IsVisible="{Binding IsReady}" IsEnabled="{Binding CanSend}"
-                                                            FontSize="12" VerticalAlignment="Center"/>
+                                                            FontSize="12" Padding="8,3" VerticalAlignment="Center"/>
                                                     <ProgressBar Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Value="{Binding Progress}"
-                                                                 Maximum="100" MinWidth="0" Height="5" MinHeight="5" Margin="0,5,0,0"
+                                                                 Maximum="100" MinWidth="0" Height="5" MinHeight="5" VerticalAlignment="Bottom"
                                                                  IsVisible="{Binding IsProducing}"/>
                                                 </Grid>
                                             </Border>
