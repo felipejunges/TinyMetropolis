@@ -498,7 +498,6 @@ public partial class MainWindowViewModel : ViewModelBase
     [ObservableProperty] private Building? _selectedBuilding;
     [ObservableProperty] private string _selectedInfo = "Click a construction with the Select tool to inspect it.";
     [ObservableProperty] private bool _canUpgrade;
-    [ObservableProperty] private bool _canDemolish;
     [ObservableProperty] private bool _isHouseSelected;
     [ObservableProperty] private bool _isUpgradableSelected;
     [ObservableProperty] private string _upgradeButtonText = "⬆ Upgrade";
@@ -1265,13 +1264,11 @@ public partial class MainWindowViewModel : ViewModelBase
         {
             SelectedInfo = "Click a construction with the Select tool to inspect it.";
             CanUpgrade = false;
-            CanDemolish = false;
             UpgradeHint = "";
             return;
         }
 
         SelectedInfo = City.Describe(b);
-        CanDemolish = City.CheckDemolish(b) == null;
         var upgradeError = IsUpgradableSelected ? City.CheckUpgrade(b) : "";
         CanUpgrade = upgradeError == null;
         UpgradeHint = !IsUpgradableSelected ? "" : upgradeError ?? "Ready to upgrade!";
@@ -1524,14 +1521,6 @@ public partial class MainWindowViewModel : ViewModelBase
                 ? $"🏠 House upgraded to {HouseLevels.Names[b.Level]} (Lv {b.Level})!"
                 : $"⬆ {b.Def.Name} upgraded to {FacilityLevels.Names[b.Level]} (Lv {b.Level})!");
         else
-            Log(error!);
-    }
-
-    [RelayCommand]
-    private void Demolish()
-    {
-        if (SelectedBuilding == null) return;
-        if (!City.TryDemolish(SelectedBuilding, out var error))
             Log(error!);
     }
 

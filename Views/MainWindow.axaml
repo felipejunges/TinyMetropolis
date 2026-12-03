@@ -327,7 +327,6 @@
 
                             </StackPanel>
 
-                            <Button Content="Demolish" Command="{Binding DemolishCommand}" IsEnabled="{Binding CanDemolish}" Margin="0,8,0,0"/>
                         </StackPanel>
                     </ScrollViewer>
                 </TabItem>
