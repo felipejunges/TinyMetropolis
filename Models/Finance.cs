@@ -75,8 +75,7 @@ public static class FinanceInfo
     {
         BuildingType.Road => FinanceCategory.UpkeepRoads,
         BuildingType.PowerPlant or BuildingType.WaterPump or BuildingType.SewagePlant => FinanceCategory.UpkeepUtilities,
-        BuildingType.PoliceStation or BuildingType.FireStation or BuildingType.Hospital or BuildingType.School
-            or BuildingType.Plaza => FinanceCategory.UpkeepServices,
+        _ when Services.ForStation(t) != null => FinanceCategory.UpkeepServices,
         BuildingType.Warehouse => FinanceCategory.UpkeepIndustry,
         _ when FactoryCatalog.IsFactory(t) => FinanceCategory.UpkeepIndustry,
         _ => null

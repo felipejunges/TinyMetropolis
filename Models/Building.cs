@@ -57,32 +57,18 @@ public sealed class Building
     public bool Powered { get; set; }
     public bool Watered { get; set; }
     public bool Sewered { get; set; }
-    public int PoliceDistance { get; set; } = City.Unreached;
-    public int FireDistance { get; set; } = City.Unreached;
-    public int HealthDistance { get; set; } = City.Unreached;
-    public int EducationDistance { get; set; } = City.Unreached;
-    public bool PoliceCovered { get; set; }
-    public bool FireCovered { get; set; }
-    public bool HealthCovered { get; set; }
-    public bool EducationCovered { get; set; }
 
-    /// <summary>Houses: within reach of a station, but every station that reaches it is full.</summary>
-    public bool PoliceOverloaded { get; set; }
-    public bool FireOverloaded { get; set; }
-    public bool HealthOverloaded { get; set; }
-    public bool EducationOverloaded { get; set; }
+    // One record per service (police, fire, health, education, leisure), indexed by ServiceKind.
+    private readonly ServiceCoverage[] _coverage =
+        Enum.GetValues<ServiceKind>().Select(_ => new ServiceCoverage()).ToArray();
 
-    /// <summary>Houses: the station protecting it (null = none).</summary>
-    public Building? PoliceBy { get; set; }
-    public Building? FireBy { get; set; }
-    public Building? HealthBy { get; set; }
-    public Building? EducationBy { get; set; }
+    /// <summary>How a service reaches this building (see <see cref="ServiceCoverage"/>).</summary>
+    public ServiceCoverage Coverage(ServiceKind kind) => _coverage[(int)kind];
 
-    /// <summary>Houses: road distance to the nearest plaza that reaches them (Unreached = none).</summary>
-    public int PlazaDistance { get; set; } = City.Unreached;
-    public bool PlazaNearby => PlazaDistance != City.Unreached;
+    /// <summary>Houses: served by the service (in range and, for capacity services, within a building's capacity).</summary>
+    public bool IsCovered(ServiceKind kind) => _coverage[(int)kind].Covered;
 
-    /// <summary>Stations: residents protected right now (out of <see cref="ServiceCapacity"/>).</summary>
+    /// <summary>Stations: residents served right now (out of <see cref="ServiceCapacity"/>).</summary>
     public int ServiceLoad { get; set; }
 
     /// <summary>Stations: road tiles actually covered; shrinks below <see cref="ServiceRange"/> when full (-1 = nothing).</summary>

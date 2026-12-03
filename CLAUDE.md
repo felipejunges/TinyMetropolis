@@ -4,7 +4,7 @@ City-building game in Avalonia (.NET 10, CommunityToolkit.Mvvm), ported from the
 
 ## Build & check
 - `dotnet build` — there are no automated tests.
-- The folder is **not a git repository**: there is no history to fall back on, so be careful with large edits.
+- The folder is a git repository; commit before large edits so there is something to fall back on.
 
 ## PhilCity port
 - Items, rules and constants come from PhilCity, translated to English. Comments mark the origin, e.g. `(PhilCity: Produto)`.
@@ -14,9 +14,10 @@ City-building game in Avalonia (.NET 10, CommunityToolkit.Mvvm), ported from the
 ## Simulation
 - After changing buildings or levels, call `City.Recompute()`: it refreshes road connectivity, power/water/sewage and police/fire/hospital/school coverage. The UI reads only these computed values.
 - Sewage works like water: every building's `SewageUse` = its `WaterUse`; sewage plants (need power) treat it, untreated buildings stop. `City.SewageGraceUntil` (saved) waives this for 10 days in new cities and from the first load of older saves.
-- Police/fire/hospital/school coverage is capacity-based (hospital = `Health*`, school = `Education*` flags/overlays; schools are optional and only add happiness): each house uses station capacity equal to its residents (`HouseLevels.ServiceLoad`); stations serve houses ring by ring, nearest first, by road distance. When a ring doesn't fit, the station is full and its reach shrinks (`EffectiveRange`). Logic: `City.AssignService`; tuning: `FacilityLevels.Capacity`. House coverage flags (`PoliceCovered`, `PoliceBy`, `PoliceOverloaded`, …) come from this assignment, not from road distance alone.
+- Services (police, fire, hospital, school, plaza) are one table: `Models/Services.cs` (`ServiceKind`, `Services.All`). Each entry sets the station type, overlay, texts, `HasCapacity`, `RequiredFromLevel` and happiness points; Recompute, upgrade checks, happiness, inspector text, overlays, build menu and finances all loop over it. Per building, coverage is `b.Coverage(kind)` / `b.IsCovered(kind)`; per road tile, `City.ServiceDistance(kind)` / `ServiceReach(kind)`. A new service = a `BuildingType`, its `Defs` entry, an `OverlayMode` (+ overlay ComboBox item), a `Services.All` entry and its map art in `CityView`.
+- Capacity services: each house uses station capacity equal to its residents (`HouseLevels.ServiceLoad`); stations serve houses ring by ring, nearest first, by road distance. When a ring doesn't fit, the station is full and its reach shrinks (`EffectiveRange`). Logic: `City.AssignService`; tuning: `FacilityLevels.Capacity`. `Covered`/`By`/`Overloaded` come from this assignment, not from road distance alone. Services without capacity (plazas) reach every house in range.
 
-- Happiness (0–100 per house, `City.HappinessOf` / `HappinessFactors`, tuning in `Happiness`): base + points for police/fire/hospital coverage, school, plaza nearby, minus sickness. House tax = residents × `TaxPerResident` × `Happiness.TaxMultiplier` (0.5–1.5); there are no other tax modifiers. Plazas reach houses by road like stations but have no capacity (`PlazaDistance`).
+- Happiness (0–100 per house, `City.HappinessOf` / `HappinessFactors`): `Happiness.Base` + each service's `CoveredPoints`/`MissingPoints` + `Happiness.Sick`. House tax = residents × `TaxPerResident` × `Happiness.TaxMultiplier` (0.5–1.5); there are no other tax modifiers.
 - Disease (`City.SpreadDisease`, daily, skipped offline): houses without hospital coverage may fall sick (`Building.SickUntil`: no taxes, no upgrades) and infect uncovered houses nearby; hospital coverage cures at once (in `Recompute`).
 - Auto-build (`City.RunAutoBuild`, "🤖 Auto-build" screen): per-material stock targets (`City.AutoBuildItems` = `Materials.All`); to make = target − warehouse − factory queues (ready items count). Runs every tick when enabled, including offline catch-up, so keep it cheap. Targets are saved (`SaveData.AutoBuildTargets`).
 

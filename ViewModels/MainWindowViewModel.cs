@@ -564,13 +564,8 @@ public partial class MainWindowViewModel : ViewModelBase
                 Build(BuildingType.PowerPlant),
                 Build(BuildingType.WaterPump),
                 Build(BuildingType.SewagePlant)),
-            new("🚓 Services",
-                Build(BuildingType.PoliceStation),
-                Build(BuildingType.FireStation),
-                Build(BuildingType.Hospital),
-                Build(BuildingType.School)),
-            new("🌳 Leisure",
-                Build(BuildingType.Plaza)),
+            new("🚓 Services", Services.All.Where(s => s.HasCapacity).Select(s => Build(s.Station)).ToArray()),
+            new("🌳 Leisure", Services.All.Where(s => !s.HasCapacity).Select(s => Build(s.Station)).ToArray()),
         };
         Tools = ToolCategories.SelectMany(c => c.Tools).ToList();
         foreach (var tool in Tools)
@@ -748,23 +743,13 @@ public partial class MainWindowViewModel : ViewModelBase
     }
 
     /// <summary>Overlay actually displayed: picking a service tool shows its coverage automatically.</summary>
-    public OverlayMode EffectiveOverlay => SelectedTool.BuildType switch
-    {
-        BuildingType.PoliceStation => OverlayMode.Police,
-        BuildingType.FireStation => OverlayMode.Fire,
-        BuildingType.Hospital => OverlayMode.Health,
-        BuildingType.School => OverlayMode.Education,
-        BuildingType.Plaza => OverlayMode.Plaza,
-        BuildingType.PowerPlant or BuildingType.WaterPump or BuildingType.SewagePlant => OverlayMode.Utilities,
-        _ when StationFocus?.Station.Type == BuildingType.PoliceStation => OverlayMode.Police,
-        _ when StationFocus?.Station.Type == BuildingType.FireStation => OverlayMode.Fire,
-        _ when StationFocus?.Station.Type == BuildingType.Hospital => OverlayMode.Health,
-        _ when StationFocus?.Station.Type == BuildingType.School => OverlayMode.Education,
-        _ when StationFocus?.Station.Type == BuildingType.Plaza => OverlayMode.Plaza,
-        _ => (OverlayMode)OverlayIndex
-    };
+    public OverlayMode EffectiveOverlay =>
+        SelectedTool.BuildType is { } tool && Services.ForStation(tool) is { } toolService ? toolService.Overlay
+        : SelectedTool.BuildType is BuildingType.PowerPlant or BuildingType.WaterPump or BuildingType.SewagePlant ? OverlayMode.Utilities
+        : StationFocus != null && Services.ForStation(StationFocus.Station.Type) is { } focused ? focused.Overlay
+        : (OverlayMode)OverlayIndex;
 
-    /// <summary>Coverage of the selected police / fire station or hospital, highlighted on the map.</summary>
+    /// <summary>Coverage of the selected service building (station, hospital, school, plaza), highlighted on the map.</summary>
     public StationFocus? StationFocus { get; private set; }
 
     partial void OnSelectedToolChanged(ToolItem value)
@@ -1347,14 +1332,9 @@ public partial class MainWindowViewModel : ViewModelBase
             : City.RequestWaitLeft(b) > 0 ? $"📝 New request in {City.FormatDuration(City.RequestWaitLeft(b))}"
             : $"🔄 New request (${City.RerollCost(b):N0})";
         IsUpgradableSelected = b?.IsUpgradable == true;
-        if (b is { Type: BuildingType.PoliceStation or BuildingType.FireStation or BuildingType.Hospital or BuildingType.School })
-        {
-            var coverage = City.CoverageOf(b);
-            StationFocus = new StationFocus(b, coverage, City.HousesCoveredBy(b));
-        }
-        else if (b is { Type: BuildingType.Plaza })
-            StationFocus = new StationFocus(b, City.CoverageOf(b), City.HousesNearPlaza(b));
-        else StationFocus = null;
+        StationFocus = b != null && Services.ForStation(b.Type) != null
+            ? new StationFocus(b, City.CoverageOf(b), City.HousesServedBy(b))
+            : null;
         UpgradeButtonText = b != null && b.IsUpgradable && b.Type != BuildingType.House && b.Level < b.MaxLevel
             ? $"⬆ Upgrade to Lv {b.Level + 1} (${FacilityLevels.UpgradeCost(b.Def, b.Level + 1):N0})"
             : b is { Type: BuildingType.House, Level: 0 } ? "🏠 Build the house"

@@ -368,26 +368,14 @@ public sealed class CityView : Control
     }
 
     /// <summary>The coverage overlay that belongs to a station type.</summary>
-    private static OverlayMode OverlayOf(BuildingType station) => station switch
-    {
-        BuildingType.PoliceStation => OverlayMode.Police,
-        BuildingType.FireStation => OverlayMode.Fire,
-        BuildingType.Hospital => OverlayMode.Health,
-        BuildingType.School => OverlayMode.Education,
-        BuildingType.Plaza => OverlayMode.Plaza,
-        _ => OverlayMode.None
-    };
+    private static OverlayMode OverlayOf(BuildingType station)
+        => Services.ForStation(station)?.Overlay ?? OverlayMode.None;
 
     /// <summary>Coverage grids, station type and tint of a service overlay (null for other overlays).</summary>
-    private static (int[,] Dist, int[,] Reach, BuildingType Station, Color Tint)? Service(City city, OverlayMode overlay) => overlay switch
-    {
-        OverlayMode.Police => (city.PoliceDistance, city.PoliceReach, BuildingType.PoliceStation, Color.FromRgb(60, 120, 255)),
-        OverlayMode.Fire => (city.FireDistance, city.FireReach, BuildingType.FireStation, Color.FromRgb(255, 110, 40)),
-        OverlayMode.Health => (city.HealthDistance, city.HealthReach, BuildingType.Hospital, Color.FromRgb(40, 200, 160)),
-        OverlayMode.Education => (city.EducationDistance, city.EducationReach, BuildingType.School, Color.FromRgb(240, 190, 40)),
-        OverlayMode.Plaza => (city.PlazaDistance, city.PlazaReach, BuildingType.Plaza, Color.FromRgb(90, 200, 90)),
-        _ => null
-    };
+    private static (int[,] Dist, int[,] Reach, BuildingType Station, Color Tint)? Service(City city, OverlayMode overlay) =>
+        Services.ForOverlay(overlay) is { } s
+            ? (city.ServiceDistance(s.Kind), city.ServiceReach(s.Kind), s.Station, Color.FromUInt32(0xFF000000 | s.Tint))
+            : null;
 
     private static void DrawHospital(DrawingContext ctx, Rect r)
     {
@@ -503,17 +491,9 @@ public sealed class CityView : Control
             DrawText(ctx, h.ToString(), r.Center, 11, Brushes.White, StarBackground);
         }
 
-        if (b.Type == BuildingType.House && overlay is OverlayMode.Police or OverlayMode.Fire or OverlayMode.Health
-                or OverlayMode.Education or OverlayMode.Plaza)
+        if (b.Type == BuildingType.House && Services.ForOverlay(overlay) is { } service)
         {
-            var covered = overlay switch
-            {
-                OverlayMode.Police => b.PoliceCovered,
-                OverlayMode.Fire => b.FireCovered,
-                OverlayMode.Health => b.HealthCovered,
-                OverlayMode.Education => b.EducationCovered,
-                _ => b.PlazaNearby
-            };
+            var covered = b.IsCovered(service.Kind);
             // With a station selected: green = protected by it, gold = only by other stations, red = not protected.
             var pen = focus == null ? (covered ? CoveredPen : UncoveredPen)
                 : focus.Houses.Contains(b) ? CoveredPen

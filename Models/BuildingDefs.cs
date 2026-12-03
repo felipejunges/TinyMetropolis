@@ -83,13 +83,13 @@ public static class Defs
         [BuildingType.Hospital] = new(BuildingType.Hospital, "Hospital", 2, 2, 2500, 30, 6, 4, 0, 0, 8,
             "Treats up to 600 residents in houses up to 8 road tiles away (nearest first)."),
         [BuildingType.School] = new(BuildingType.School, "School", 2, 2, 2200, 20, 4, 2, 0, 0, 8,
-            $"Teaches up to 600 residents in houses up to 8 road tiles away (nearest first): +{Happiness.School} happiness."),
+            $"Teaches up to 600 residents in houses up to 8 road tiles away (nearest first): +{Services.Get(ServiceKind.Education).CoveredPoints} happiness."),
         [BuildingType.SewagePlant] = new(BuildingType.SewagePlant, "Sewage Plant", 2, 2, 2000, 10, 4, 0, 0, 0, 0,
             $"Treats 40 kL of sewage (every building makes as much sewage as the water it uses). Needs electricity. " +
             $"Costs a base upkeep plus ${UtilityCosts.PerSewageKlUsed:0.##}/day per kL treated.",
             SewageOutput: 40),
         [BuildingType.Plaza] = new(BuildingType.Plaza, "Plaza", 2, 2, 800, 5, 0, 0, 0, 0, 6,
-            $"A green square: houses up to 6 road tiles away get +{Happiness.Plaza} happiness (no capacity limit). Needs only a road."),
+            $"A green square: houses up to 6 road tiles away get +{Services.Get(ServiceKind.Leisure).CoveredPoints} happiness (no capacity limit). Needs only a road."),
     };
 
     public static BuildingDef Get(BuildingType type) => All[type];
@@ -98,15 +98,6 @@ public static class Defs
 public static class HouseLevels
 {
     public const int MaxLevel = 5;
-
-    /// <summary>House level from which hospital coverage is required to upgrade.</summary>
-    public const int HealthRequiredFrom = 3;
-
-    /// <summary>House level from which police coverage is required to upgrade.</summary>
-    public const int PoliceRequiredFrom = 4;
-
-    /// <summary>House level from which fire coverage is required to upgrade.</summary>
-    public const int FireRequiredFrom = 5;
 
     public static readonly string[] Names = { "Empty Lot", "Shack", "Cottage", "Townhouse", "Apartment", "Tower" };
     public static readonly int[] Residents = { 0, 8, 20, 45, 100, 200 };
@@ -144,17 +135,12 @@ public static class HouseLevels
 }
 
 /// <summary>
-/// Happiness of a house (0–100): a base plus points from what serves it. Taxes scale with it:
-/// 0 → ×0.5, 50 → ×1.0, 100 → ×1.5. See City.HappinessFactors.
+/// Happiness of a house (0–100): a base plus points from what serves it (per service: see
+/// <see cref="Services"/>). Taxes scale with it: 0 → ×0.5, 50 → ×1.0, 100 → ×1.5. See City.HappinessFactors.
 /// </summary>
 public static class Happiness
 {
     public const int Base = 40;
-    public const int PoliceCovered = 10, PoliceMissing = -15;
-    public const int FireCovered = 5, FireMissing = -10;
-    public const int HealthCovered = 10, HealthMissing = -10;
-    public const int School = 10;
-    public const int Plaza = 15;
     public const int Sick = -30;
 
     public static double TaxMultiplier(int happiness) => 0.5 + Math.Clamp(happiness, 0, 100) / 100.0;
@@ -201,9 +187,10 @@ public static class FacilityLevels
     /// <summary>Price to reach a level, as a multiple of the build price.</summary>
     private static readonly double[] CostMult = { 0, 0, 1.0, 2.0, 3.5 };
 
+    /// <summary>Capacity services (see <see cref="Services"/>) and utilities can be upgraded; plazas can't.</summary>
     public static bool IsUpgradable(BuildingType t) =>
-        t is BuildingType.PoliceStation or BuildingType.FireStation or BuildingType.Hospital or BuildingType.School
-            or BuildingType.PowerPlant or BuildingType.WaterPump or BuildingType.SewagePlant;
+        Services.ForStation(t) is { HasCapacity: true } ||
+        t is BuildingType.PowerPlant or BuildingType.WaterPump or BuildingType.SewagePlant;
 
     private static int L(int level) => Math.Clamp(level, 1, MaxLevel);
 
