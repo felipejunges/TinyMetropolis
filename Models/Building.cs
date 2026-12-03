@@ -47,6 +47,9 @@ public sealed class Building
     /// <summary>Houses: game time (days) when a newly asked-for request arrives (hidden until then).</summary>
     public double RequestReadyTime { get; set; }
 
+    /// <summary>Factories: real moment (UTC) until which the workers rest after a rush (see City.TryRush).</summary>
+    public DateTime? RushReadyAtUtc { get; set; }
+
     /// <summary>Production queue and settings (factories only).</summary>
     public Factory? Factory { get; }
 

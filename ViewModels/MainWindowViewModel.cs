@@ -216,8 +216,10 @@ public sealed partial class SlotViewModel : ObservableObject
     [ObservableProperty] private string _status = "";
 
     public SlotViewModel(int index, ProductionSlot? slot, SlotState state, bool canSend, Action send,
-        bool canMoveUp = false, Action? moveUp = null)
+        bool canMoveUp = false, Action? moveUp = null, Func<string?>? checkRush = null, Action? rush = null)
     {
+        _checkRush = checkRush;
+        RushCommand = new RelayCommand(rush ?? (() => { }));
         CanMoveUp = canMoveUp;
         MoveUpCommand = new RelayCommand(moveUp ?? (() => { }));
         Slot = slot;
@@ -243,6 +245,15 @@ public sealed partial class SlotViewModel : ObservableObject
     public bool IsWaiting => State == SlotState.Waiting;
     public bool CanMoveUp { get; }
     public IRelayCommand MoveUpCommand { get; }
+
+    // Rush (spend Overtime to finish now): cost and availability change with time, so Update() refreshes them.
+    private readonly Func<string?>? _checkRush;
+    [ObservableProperty] private bool _canRush;
+    [ObservableProperty] private string _rushText = "";
+    [ObservableProperty] private string _rushTooltip = "";
+    [ObservableProperty] private IBrush _rushBrush = Brushes.White;
+    public IRelayCommand RushCommand { get; }
+    public bool ShowRush => IsProducing && _checkRush != null;
 
     public string Icon => State switch
     {
@@ -270,7 +281,20 @@ public sealed partial class SlotViewModel : ObservableObject
             SlotState.Producing => $"{City.FormatDuration((Slot?.Remaining ?? 0) / City.SecondsPerDay)} left",
             _ => "ready to send"
         };
+
+        if (!ShowRush || Slot == null) return;
+        var cost = City.RushCost(Slot);
+        var error = _checkRush!();
+        CanRush = error == null;
+        RushText = $"{OvertimeRules.Text(cost)} Rush";
+        // Disabled buttons fade their text: a strong solid color keeps the "can't" readable.
+        RushBrush = CanRush ? Brushes.White : WarningBrush;
+        RushTooltip = (error == null ? "Finish now" : "Can't rush: " + error) +
+                      $"\nCosts {OvertimeRules.Text(cost)} Overtime (by production time left); " +
+                      $"then this factory's workers rest {City.RealTimeText(OvertimeRules.CooldownPerPoint * cost)}.";
     }
+
+    private static readonly IBrush WarningBrush = new SolidColorBrush(Color.Parse("#FF4D3D"));
 }
 
 /// <summary>One item line in the warehouse tab.</summary>
@@ -864,7 +888,10 @@ public partial class MainWindowViewModel : ViewModelBase
         if (_sinceOrderRefresh >= 1)
         {
             _sinceOrderRefresh = 0;
+            City.UpdateOvertime(DateTime.UtcNow); // real clock too: refills while paused
             RefreshOrder(); // countdown
+            RefreshOvertime();
+            foreach (var sl in Slots) sl.Update(); // rush cooldowns and Overtime change while paused
         }
 
         _sinceAutoSave += _timer.Interval.TotalSeconds;
@@ -1103,6 +1130,19 @@ public partial class MainWindowViewModel : ViewModelBase
 
     private static readonly IBrush OrderWarning = new SolidColorBrush(Color.Parse("#FF4D3D"));
 
+    [ObservableProperty] private string _overtimeText = "";
+    [ObservableProperty] private string _overtimeTooltip = "";
+
+    private void RefreshOvertime()
+    {
+        OvertimeText = $"{OvertimeRules.Text(City.Overtime)}/{OvertimeRules.Max}";
+        OvertimeTooltip = "Overtime: spend it on a factory slot to rush (finish at once) the item in production. " +
+                          $"Costs {OvertimeRules.Text(1)}–{OvertimeRules.MaxCost} by production time left; " +
+                          $"+1 every {OvertimeRules.RefillEvery.TotalHours:0}h on your computer's clock, max {OvertimeRules.Max}.\n" +
+                          (City.OvertimeFull ? "The pool is full: points earned now are lost — use some!"
+                              : $"Next point in {City.RealTimeText(City.NextOvertimeIn(DateTime.UtcNow))}.");
+    }
+
     private static string TimeLeft(TimeSpan t) =>
         t.TotalHours >= 1 ? $"{(int)t.TotalHours}h {t.Minutes:00}m" : $"{t.Minutes}m {t.Seconds:00}s";
 
@@ -1116,6 +1156,7 @@ public partial class MainWindowViewModel : ViewModelBase
         HasOpenOrder = open;
         ShowOrderInInspector = open && SelectedBuilding?.Type == BuildingType.Warehouse;
         TrophyText = $"🏆 {City.Trophies}";
+        RefreshOvertime();
 
         var nextOrder = TimeOnly.FromDateTime(now) < OrderRules.OpenTime ? $"today at {OrderRules.OpenTime:HH:mm}" : $"tomorrow at {OrderRules.OpenTime:HH:mm}";
         if (open)
@@ -1550,7 +1591,9 @@ public partial class MainWindowViewModel : ViewModelBase
                 var state = slot == null ? SlotState.Free : factory.StateOf(slot);
                 Slots.Add(new SlotViewModel(i, slot, state, CanSend, () => { if (slot != null) SendSlot(b, slot); },
                     slot != null && factory.CanMove(slot, -1),
-                    () => { if (slot != null) City.MoveInQueue(b, slot, -1); }));
+                    () => { if (slot != null) City.MoveInQueue(b, slot, -1); },
+                    slot == null ? null : () => City.CheckRush(b, slot, DateTime.UtcNow),
+                    () => { if (slot != null) Rush(b, slot); }));
             }
 
             var producing = factory.Queue.Count(sl => factory.StateOf(sl) == SlotState.Producing);
@@ -1785,6 +1828,11 @@ public partial class MainWindowViewModel : ViewModelBase
                 : $"⬆ {b.Def.Name} upgraded to {FacilityLevels.Names[b.Level]} (Lv {b.Level})!");
         else
             Log(error!);
+    }
+
+    private void Rush(Building factory, ProductionSlot slot)
+    {
+        if (!City.TryRush(factory, slot, out var error)) Log(error!);
     }
 
     private void SendSlot(Building factory, ProductionSlot slot)

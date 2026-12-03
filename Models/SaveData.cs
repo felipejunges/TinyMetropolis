@@ -38,6 +38,10 @@ public sealed class SaveData
     public int OrderStreak { get; set; }
     public DateOnly? LastDeliveredDate { get; set; }
 
+    /// <summary>Overtime points and the real moment (UTC) its refill timer counts from (null in older saves = full).</summary>
+    public int? Overtime { get; set; }
+    public DateTime? OvertimeClockUtc { get; set; }
+
     /// <summary>Game time until which buildings work without sewage treatment (null in older saves).</summary>
     public double? SewageGraceUntil { get; set; }
     public List<SavedBuilding> Buildings { get; set; } = new();
@@ -72,6 +76,9 @@ public sealed class SavedBuilding
     public bool IsHighway { get; set; }
     public int QueueSize { get; set; }
     public List<SavedSlot>? Queue { get; set; }
+
+    /// <summary>Factories: real moment (UTC) until which the workers rest after a rush.</summary>
+    public DateTime? RushReadyAtUtc { get; set; }
 }
 
 public sealed class SavedIntersection

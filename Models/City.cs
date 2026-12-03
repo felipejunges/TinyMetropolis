@@ -95,6 +95,7 @@ public sealed partial class City
         AutoBuildTargets.Clear();
         AutoBuildEnabled = false;
         ClearOrders();
+        ClearOvertime();
     }
 
     public IReadOnlyList<Building> Buildings => _buildings;
@@ -1774,6 +1775,8 @@ public sealed partial class City
         Trophies = Trophies,
         OrderStreak = OrderStreak,
         LastDeliveredDate = LastDeliveredDate,
+        Overtime = Overtime,
+        OvertimeClockUtc = _overtimeClockUtc,
         AutoBuildEnabled = AutoBuildEnabled,
         AutoBuildTargets = AutoBuildTargets.Count == 0 ? null : new Dictionary<string, int>(AutoBuildTargets),
         FinanceToday = Finance.Today,
@@ -1793,7 +1796,8 @@ public sealed partial class City
             ClearTime = b.ClearTime,
             IsHighway = b.IsHighway,
             QueueSize = b.Factory?.QueueSize ?? 0,
-            Queue = b.Factory?.Queue.Select(sl => new SavedSlot { Item = sl.Item.Code, Remaining = sl.Remaining }).ToList()
+            Queue = b.Factory?.Queue.Select(sl => new SavedSlot { Item = sl.Item.Code, Remaining = sl.Remaining }).ToList(),
+            RushReadyAtUtc = b.RushReadyAtUtc
         }).ToList(),
         Intersections = _intersections
             .Where(i => i.Value.Control != IntersectionControl.None)
@@ -1828,6 +1832,7 @@ public sealed partial class City
             if (qty > 0 && AutoBuildItems.Any(i => i.Code == code)) AutoBuildTargets[code] = qty;
         AutoBuildEnabled = data.AutoBuildEnabled;
         RestoreOrders(data);
+        RestoreOvertime(data);
         // Saves from before sewage existed get the same grace as a new city, starting now.
         SewageGraceUntil = data.SewageGraceUntil ?? Time + SewageGraceDays;
         if (data.SewageGraceUntil == null)
@@ -1855,6 +1860,7 @@ public sealed partial class City
                     if (ItemResolver.Find(code) is { } item) b.UpgradeRequest.Add((item, Math.Max(1, qty)));
             }
             b.ClearTime = sb.ClearTime;
+            if (b.IsFactory) b.RushReadyAtUtc = sb.RushReadyAtUtc;
             b.Factory?.Load(sb.QueueSize, (sb.Queue ?? new List<SavedSlot>())
                 .Select(q => (Item: ItemResolver.Find(q.Item ?? ""), q.Remaining))
                 .Where(q => q.Item != null)
