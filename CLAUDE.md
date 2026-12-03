@@ -26,3 +26,4 @@ City-building game in Avalonia (.NET 10, CommunityToolkit.Mvvm), ported from the
 - `deploy/linux-mint/install-local.sh` publishes self-contained (linux-x64) and installs to `~/.local/opt/tinymetropolis/publish`, with a menu launcher and an optional `systemd --user` service. `uninstall-local.sh` removes them. Based on PhilCity's `deploy/linux-mint`.
 - Saves live in `~/TinyMetropolis/Saves`, outside the install folder, so reinstalling/uninstalling keeps them.
 - UI preferences (e.g. the inspector's factory info open/folded) live in `~/TinyMetropolis/settings.json` (`Models/AppSettings.cs`), shared by all cities.
+- Single instance: `SingleInstance.cs` holds an OS lock on `~/TinyMetropolis/app.lock` for the whole run; a second copy only shows an "already running" window and exits with code 0 (non-zero would make the `Restart=on-failure` service loop).
