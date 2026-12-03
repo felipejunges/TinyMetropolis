@@ -71,10 +71,10 @@ public static class Defs
             $"Pumps 40 kL of water. Needs electricity. Costs a base upkeep plus ${UtilityCosts.PerKlUsed:0.##}/day per kL used."),
         [BuildingType.Ruin] = new(BuildingType.Ruin, "Burned Ruins", 2, 2, 0, 0, 0, 0, 0, 0, 0,
             "What is left after a fire. Rebuild it, bulldoze it, or wait until it is cleared."),
-        [BuildingType.PoliceStation] = new(BuildingType.PoliceStation, "Police Station", 2, 2, 2000, 25, 5, 2, 0, 0, 14,
-            "Protects up to 600 residents in houses up to 14 road tiles away (nearest first)."),
-        [BuildingType.FireStation] = new(BuildingType.FireStation, "Fire Station", 2, 2, 2000, 25, 5, 4, 0, 0, 12,
-            "Protects up to 600 residents in houses up to 12 road tiles away (nearest first)."),
+        [BuildingType.PoliceStation] = new(BuildingType.PoliceStation, "Police Station", 2, 2, 2000, 25, 5, 2, 0, 0, 8,
+            "Protects up to 600 residents in houses up to 8 road tiles away (nearest first)."),
+        [BuildingType.FireStation] = new(BuildingType.FireStation, "Fire Station", 2, 2, 2000, 25, 5, 4, 0, 0, 7,
+            "Protects up to 600 residents in houses up to 7 road tiles away (nearest first)."),
     };
 
     public static BuildingDef Get(BuildingType type) => All[type];
@@ -146,7 +146,7 @@ public static class FacilityLevels
     public static readonly string[] Names = { "", "Basic", "Improved", "Advanced", "Elite" };
 
     private static readonly double[] OutputMult = { 0, 1, 1.5, 2.15, 3.0 };
-    private static readonly int[] RangeBonus = { 0, 0, 4, 9, 14 };
+    private static readonly int[] RangeBonus = { 0, 0, 3, 6, 9 };
     private static readonly double[] UpkeepMult = { 0, 1, 1.4, 1.9, 2.6 };
     private static readonly int[] PowerUseBonus = { 0, 0, 1, 2, 3 };
 
