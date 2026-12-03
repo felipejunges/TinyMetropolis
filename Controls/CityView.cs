@@ -469,6 +469,14 @@ public sealed class CityView : Control
         if (city.HasUpgradeItems(b))
             DrawUpgradeBadge(ctx, new Point(r.Left + 8, r.Top + 8), city.CheckUpgrade(b) == null);
 
+        // The daily order truck waiting at the warehouse.
+        if (b.Type == BuildingType.Warehouse && city.OrderTruckParked)
+        {
+            var c = new Point(r.Right - 8, r.Bottom - 8);
+            ctx.DrawEllipse(Brushes.Gold, OutlinePen, c, 9, 9);
+            DrawText(ctx, "🚚", c, 11, Brushes.Black);
+        }
+
         // Badge with the number of ready products (orange when every slot is waiting to be sent).
         if (b.Factory is { ReadyCount: > 0 } f2)
         {

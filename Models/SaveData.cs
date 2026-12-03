@@ -32,6 +32,12 @@ public sealed class SaveData
     public Dictionary<string, int>? AutoBuildTargets { get; set; }
     public bool AutoBuildEnabled { get; set; }
 
+    /// <summary>Daily delivery order (null before the first one or in older saves).</summary>
+    public SavedOrder? DailyOrder { get; set; }
+    public int Trophies { get; set; }
+    public int OrderStreak { get; set; }
+    public DateOnly? LastDeliveredDate { get; set; }
+
     /// <summary>Game time until which buildings work without sewage treatment (null in older saves).</summary>
     public double? SewageGraceUntil { get; set; }
     public List<SavedBuilding> Buildings { get; set; } = new();
@@ -83,4 +89,12 @@ public sealed class SavedSlot
 {
     public string? Item { get; set; }
     public double Remaining { get; set; }
+}
+
+public sealed class SavedOrder
+{
+    public DateOnly Date { get; set; }
+    public Dictionary<string, int> Items { get; set; } = new();
+    public OrderState State { get; set; }
+    public bool Reminded { get; set; }
 }

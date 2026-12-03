@@ -299,6 +299,26 @@ public sealed class StockViewModel
     public IRelayCommand SellCommand { get; }
 }
 
+/// <summary>One item line in the delivery order window: how many are asked for and how many the warehouse has.</summary>
+public sealed class OrderRowViewModel
+{
+    private static readonly IBrush Enough = new SolidColorBrush(Color.Parse("#7BD88F"));
+    private static readonly IBrush Missing = new SolidColorBrush(Color.Parse("#FF4D3D"));
+
+    public OrderRowViewModel(IItem item, int needed, int have)
+    {
+        Name = item.Name;
+        Image = ItemImages.Get(item);
+        Text = $"{Math.Min(have, needed)} / {needed}";
+        Brush = have >= needed ? Enough : Missing;
+    }
+
+    public string Name { get; }
+    public Avalonia.Media.Imaging.Bitmap? Image { get; }
+    public string Text { get; }
+    public IBrush Brush { get; }
+}
+
 /// <summary>One material line in the auto-build screen. Built once when the screen opens, then refreshed.</summary>
 public sealed partial class AutoBuildRowViewModel : ObservableObject
 {
@@ -384,6 +404,7 @@ public partial class MainWindowViewModel : ViewModelBase
         while (SavedCities.Any(c => c.Name == NewCityName)) NewCityName = $"City {++n}";
         IsStartScreenVisible = true;
         IsAutoBuildVisible = false; // its rows belong to the city being left
+        IsOrderVisible = false;
         OnPropertyChanged(nameof(CanResume));
     }
 
@@ -583,6 +604,7 @@ public partial class MainWindowViewModel : ViewModelBase
         City.LevelUp += (_, text) => OnLevelUp(text);
         City.SpecialFound += OnSpecialFound;
         City.ChristmasGift += OnChristmasGift;
+        City.OrderNews += OnOrderNews;
         OnCityChanged();
 
         _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(33) };
@@ -691,6 +713,7 @@ public partial class MainWindowViewModel : ViewModelBase
     private void OnAlert(string text, int x, int y)
     {
         _toastOpensWarehouse = false;
+        _toastOpensOrder = false;
         _toastSpecials.Clear();
         ToastText = text;
         _toastTarget = (x, y);
@@ -706,6 +729,12 @@ public partial class MainWindowViewModel : ViewModelBase
     private void ShowToastTarget()
     {
         IsToastVisible = false;
+        if (_toastOpensOrder)
+        {
+            OpenOrder();
+            return;
+        }
+
         if (_toastOpensWarehouse)
         {
             SideTabIndex = WarehouseTab;
@@ -816,6 +845,7 @@ public partial class MainWindowViewModel : ViewModelBase
         if (value != null) SideTabIndex = InspectorTab;
         SetRightPanelAutoOpen(value != null); // a hidden side panel follows the selection
         RefreshSelection();
+        RefreshOrder(); // the warehouse shows the order button
     }
 
     private void OnTick(object? sender, EventArgs e)
@@ -827,6 +857,15 @@ public partial class MainWindowViewModel : ViewModelBase
         }
 
         if (IsStartScreenVisible) return; // nothing runs on the start screen
+
+        // The daily order follows the computer's clock, so it runs even while the game is paused.
+        City.UpdateDailyOrder(DateTime.Now);
+        _sinceOrderRefresh += _timer.Interval.TotalSeconds;
+        if (_sinceOrderRefresh >= 1)
+        {
+            _sinceOrderRefresh = 0;
+            RefreshOrder(); // countdown
+        }
 
         _sinceAutoSave += _timer.Interval.TotalSeconds;
         if (_sinceAutoSave >= AutoSaveIntervalSeconds) AutoSave();
@@ -1008,6 +1047,126 @@ public partial class MainWindowViewModel : ViewModelBase
 
     [RelayCommand]
     private void Withdraw() => OpenBankDialog(BankOperation.Withdraw);
+
+    // ---------------------------------------------------------- daily order
+
+    private double _sinceOrderRefresh;
+    private bool _toastOpensOrder;
+
+    [ObservableProperty] private bool _isOrderVisible;
+    [ObservableProperty] private string _orderButtonText = "🚚";
+    [ObservableProperty] private IBrush _orderButtonBrush = Brushes.Gray;
+    [ObservableProperty] private string _trophyText = "🏆 0";
+    [ObservableProperty] private string _orderStatus = "";
+    [ObservableProperty] private string _orderRewardText = "";
+    [ObservableProperty] private string _orderStreakText = "";
+    [ObservableProperty] private string _orderHint = "";
+    [ObservableProperty] private bool _canDeliverOrder;
+    [ObservableProperty] private bool _hasOpenOrder;
+    [ObservableProperty] private bool _showOrderInInspector;
+    [ObservableProperty] private IBrush _orderHintBrush = Brushes.Gray;
+    public ObservableCollection<OrderRowViewModel> OrderRows { get; } = new();
+
+    [RelayCommand]
+    private void OpenOrder()
+    {
+        IsOrderVisible = true;
+        RefreshOrder();
+    }
+
+    [RelayCommand]
+    private void CloseOrder() => IsOrderVisible = false;
+
+    [RelayCommand]
+    private void DeliverOrder()
+    {
+        if (!City.TryDeliverOrder(out var error)) Log(error!);
+        RefreshOrder();
+    }
+
+    [RelayCommand]
+    private void RefuseOrder()
+    {
+        if (!City.TryRefuseOrder(out var error)) Log(error!);
+        RefreshOrder();
+    }
+
+    /// <summary>Good news about the order: green pop-up; clicking opens the order window.</summary>
+    private void OnOrderNews(string text)
+    {
+        OnAlert(text, -1, -1);
+        ToastHint = "Click to open the delivery order";
+        ToastBackground = SuccessBackground;
+        ToastBorder = SuccessBorder;
+        _toastOpensOrder = true;
+    }
+
+    private static readonly IBrush OrderWarning = new SolidColorBrush(Color.Parse("#FF4D3D"));
+
+    private static string TimeLeft(TimeSpan t) =>
+        t.TotalHours >= 1 ? $"{(int)t.TotalHours}h {t.Minutes:00}m" : $"{t.Minutes}m {t.Seconds:00}s";
+
+    /// <summary>Top-bar button (always) and order window (when open).</summary>
+    private void RefreshOrder()
+    {
+        var now = DateTime.Now;
+        var today = DateOnly.FromDateTime(now);
+        var order = City.Order;
+        var open = City.HasOpenOrder;
+        HasOpenOrder = open;
+        ShowOrderInInspector = open && SelectedBuilding?.Type == BuildingType.Warehouse;
+        TrophyText = $"🏆 {City.Trophies}";
+
+        var nextOrder = TimeOnly.FromDateTime(now) < OrderRules.OpenTime ? $"today at {OrderRules.OpenTime:HH:mm}" : $"tomorrow at {OrderRules.OpenTime:HH:mm}";
+        if (open)
+        {
+            var ready = order!.Items.Count(i => City.Count(i.Item) >= i.Quantity);
+            var left = order.Deadline - now;
+            OrderButtonText = $"🚚 {ready}/{order.Items.Count} · {TimeLeft(left)}";
+            OrderButtonBrush = ready == order.Items.Count ? Brushes.LightGreen : left < TimeSpan.FromHours(2) ? Brushes.OrangeRed : Brushes.Gold;
+        }
+        else
+        {
+            OrderButtonText = order?.Date != today ? $"🚚 Next {nextOrder}"
+                : order.State == OrderState.Delivered ? "🚚 ✔ Delivered"
+                : order.State == OrderState.Refused ? "🚚 Refused"
+                : $"🚚 Next {nextOrder}";
+            OrderButtonBrush = Brushes.Gray;
+        }
+
+        if (!IsOrderVisible) return;
+
+        OrderRows.Clear();
+        if (open)
+        {
+            foreach (var (item, qty) in order!.Items) OrderRows.Add(new OrderRowViewModel(item, qty, City.Count(item)));
+            OrderStatus = $"The truck waits at the warehouse until {OrderRules.CloseTime:HH:mm} ({TimeLeft(order.Deadline - now)} left)." +
+                          (City.OrderTruckParked ? "" : " It is driving there now.");
+            var streak = City.StreakIfDelivered;
+            OrderRewardText = $"Reward: ${City.OrderCashReward:N0}" +
+                              (streak > 1 ? $" (+{OrderRules.StreakBonus(streak):P0} streak bonus)" : "") +
+                              $" · {City.OrderXpReward:N0} XP · 🏆 1 trophy · {OrderRules.SpecialItemChance:P0} chance of a special item";
+            var error = City.CheckDeliverOrder();
+            CanDeliverOrder = error == null;
+            OrderHint = error ?? "Everything is in the warehouse — deliver it!";
+            OrderHintBrush = error == null ? Brushes.LightGreen : OrderWarning;
+        }
+        else
+        {
+            OrderStatus = order?.Date == today && order.State == OrderState.Delivered
+                ? $"Today's order is delivered. The next truck comes {nextOrder}."
+                : order?.Date == today && order.State == OrderState.Refused
+                ? $"You turned down today's order. The next truck comes {nextOrder}."
+                : $"No order right now. A truck comes every day from {OrderRules.OpenTime:HH:mm} to {OrderRules.CloseTime:HH:mm} (your computer's clock). Next one {nextOrder}.";
+            OrderRewardText = "";
+            CanDeliverOrder = false;
+            OrderHint = "";
+        }
+
+        var current = City.CurrentStreak(today);
+        OrderStreakText = $"🔥 Streak: {current} day(s) in a row · 🏆 {City.Trophies} trophy(ies) · " +
+                          $"each day in a row adds +{OrderRules.StreakBonusPerDay:P0} cash (max +{OrderRules.MaxStreakBonus:P0})";
+    }
 
     // ------------------------------------------------------------- auto-build
 
@@ -1238,6 +1397,7 @@ public partial class MainWindowViewModel : ViewModelBase
     private void OnCityChanged()
     {
         RefreshFinances();
+        RefreshOrder();
         RefreshAutoBuild();
         UpdateBank();
         ValidateBankDialog(); // limits change as money changes
@@ -1558,7 +1718,13 @@ public partial class MainWindowViewModel : ViewModelBase
         if (elapsed < TimeSpan.FromSeconds(2)) return;
 
         var report = City.SimulateOffline(elapsed);
+        var openBefore = City.HasOpenOrder ? City.Order : null;
+        City.UpdateDailyOrder(DateTime.Now, force: true);
         OfflineSummary = report.ToText();
+        if (openBefore is { State: OrderState.Missed })
+            OfflineSummary += $"\n\n🚚 The delivery order of {openBefore.Date:dd/MM} was missed: the truck left at {OrderRules.CloseTime:HH:mm}.";
+        else if (City.HasOpenOrder)
+            OfflineSummary += $"\n\n🚚 A delivery truck is waiting at the warehouse until {OrderRules.CloseTime:HH:mm}!";
         IsOfflineSummaryVisible = true;
         Log($"⏰ While you were away ({OfflineReport.FormatRealTime(report.Elapsed)}): {report.Days} day(s) passed, " +
             $"balance {(report.MoneyAfter - report.MoneyBefore >= 0 ? "+" : "-")}${Math.Abs(report.MoneyAfter - report.MoneyBefore):N0}, " +

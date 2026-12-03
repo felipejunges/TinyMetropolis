@@ -13,6 +13,7 @@ public enum FinanceCategory
     ProductSales,
     InvestmentInterest,
     LevelRewards,
+    DeliveryOrders, // saves store category names, so inserting here is safe
 
     // Expenses
     Construction,
@@ -43,7 +44,7 @@ public static class FinanceInfo
 {
     public static FinanceGroup GroupOf(FinanceCategory c) => c switch
     {
-        <= FinanceCategory.LevelRewards => FinanceGroup.Income,
+        <= FinanceCategory.DeliveryOrders => FinanceGroup.Income,
         <= FinanceCategory.Robberies => FinanceGroup.Expenses,
         _ => FinanceGroup.Bank
     };
@@ -54,6 +55,7 @@ public static class FinanceInfo
         FinanceCategory.ProductSales => "Product sales",
         FinanceCategory.InvestmentInterest => "Investment interest",
         FinanceCategory.LevelRewards => "Level-up rewards",
+        FinanceCategory.DeliveryOrders => "Delivery orders",
         FinanceCategory.Construction => "Construction",
         FinanceCategory.Upgrades => "Upgrades",
         FinanceCategory.Production => "Production orders",

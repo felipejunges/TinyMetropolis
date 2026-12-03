@@ -24,7 +24,7 @@ public enum OverlayMode
 /// The whole game state and rules: placement, road connectivity, utilities,
 /// road-distance service coverage and the day-by-day simulation.
 /// </summary>
-public sealed class City
+public sealed partial class City
 {
     public const int Width = 240;
     public const int Height = 180;
@@ -94,6 +94,7 @@ public sealed class City
         Finance.Reset(0);
         AutoBuildTargets.Clear();
         AutoBuildEnabled = false;
+        ClearOrders();
     }
 
     public IReadOnlyList<Building> Buildings => _buildings;
@@ -619,13 +620,21 @@ public sealed class City
         var next = house.Level + 1;
         if (house.Type != BuildingType.House || next > HouseLevels.MaxLevel) return;
 
-        var available = ItemResolver.All.Where(i => i is not SpecialItem && i.UnlockLevel <= Level).ToList();
-        if (available.Count == 0) return;
-
         var (minKinds, maxKinds) = HouseLevels.RequestKinds[next];
-        var kinds = Math.Min(available.Count, _rng.Next(minKinds, maxKinds + 1));
-        if (kinds == 0) return;
-        var perKind = HouseLevels.RequestValue[next] / (double)kinds;
+        house.UpgradeRequest.AddRange(PickItems(HouseLevels.RequestValue[next], _rng.Next(minKinds, maxKinds + 1), 5));
+    }
+
+    /// <summary>
+    /// Random items the city can already produce, about <paramref name="totalValue"/> worth in all,
+    /// split over <paramref name="kinds"/> kinds (used by house requests and daily orders).
+    /// </summary>
+    private List<(IItem Item, int Quantity)> PickItems(double totalValue, int kinds, int maxQuantity)
+    {
+        var result = new List<(IItem, int)>();
+        var available = ItemResolver.All.Where(i => i is not SpecialItem && i.UnlockLevel <= Level).ToList();
+        kinds = Math.Min(available.Count, kinds);
+        if (kinds == 0) return result;
+        var perKind = totalValue / kinds;
 
         // Prefer items whose price suits the budget (not 50 Iron, not one item worth 10x the budget).
         var suitable = available.Where(i => i.Value >= perKind / 6 && i.Value <= perKind * 1.5).ToList();
@@ -634,10 +643,8 @@ public sealed class City
             : available.OrderBy(i => Math.Abs(Math.Log(i.Value / perKind))).Take(Math.Max(kinds, 4)).ToList();
 
         foreach (var item in pool.OrderBy(_ => _rng.Next()).Take(kinds))
-        {
-            var quantity = Math.Clamp((int)Math.Round(perKind / item.Value), 1, 5);
-            house.UpgradeRequest.Add((item, quantity));
-        }
+            result.Add((item, Math.Clamp((int)Math.Round(perKind / item.Value), 1, maxQuantity)));
+        return result;
     }
 
     /// <summary>Price to swap a house's request for a new random one: 25% of its target value (min $25).</summary>
@@ -1758,6 +1765,10 @@ public sealed class City
         Inventory = Inventory.Where(i => i.Value > 0).ToDictionary(i => i.Key, i => i.Value),
         Xp = Xp,
         SewageGraceUntil = SewageGraceUntil,
+        DailyOrder = SaveOrder(),
+        Trophies = Trophies,
+        OrderStreak = OrderStreak,
+        LastDeliveredDate = LastDeliveredDate,
         AutoBuildEnabled = AutoBuildEnabled,
         AutoBuildTargets = AutoBuildTargets.Count == 0 ? null : new Dictionary<string, int>(AutoBuildTargets),
         FinanceToday = Finance.Today,
@@ -1811,6 +1822,7 @@ public sealed class City
         foreach (var (code, qty) in data.AutoBuildTargets ?? new Dictionary<string, int>())
             if (qty > 0 && AutoBuildItems.Any(i => i.Code == code)) AutoBuildTargets[code] = qty;
         AutoBuildEnabled = data.AutoBuildEnabled;
+        RestoreOrders(data);
         // Saves from before sewage existed get the same grace as a new city, starting now.
         SewageGraceUntil = data.SewageGraceUntil ?? Time + SewageGraceDays;
         if (data.SewageGraceUntil == null)

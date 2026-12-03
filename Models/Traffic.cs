@@ -96,6 +96,9 @@ public sealed class Car
     public double WaitStart { get; set; }
     public double Stuck { get; set; }
 
+    /// <summary>Called when the car leaves the simulation (it arrived, or gave up when stuck).</summary>
+    public Action? OnFinished { get; set; }
+
     public (int X, int Y) From => Path[Seg];
     public (int X, int Y) To => Path[Seg + 1];
     public (int X, int Y)? After => Seg + 2 < Path.Count ? Path[Seg + 2] : null;
@@ -208,17 +211,34 @@ public sealed class TrafficSim
         if (start != null && end != null) Spawn(start.Value, end.Value, true);
     }
 
-    private void Spawn((int X, int Y) start, (int X, int Y) end, bool truck)
+    /// <summary>
+    /// The daily order truck: from the highway entrance to the warehouse, or back. Returns false when it
+    /// can't drive there (no road path); <paramref name="onArrived"/> runs when it gets there.
+    /// </summary>
+    public bool SpawnHighwayTruck(Building warehouse, bool toWarehouse, Action? onArrived = null)
     {
-        if (start == end) return;
+        var road = RandomRoadNextTo(warehouse);
+        var highway = HighwayEnd();
+        if (road == null || highway == null) return false;
+        var car = toWarehouse ? Spawn(highway.Value, road.Value, true) : Spawn(road.Value, highway.Value, true);
+        if (car == null) return false;
+        car.OnFinished = onArrived;
+        return true;
+    }
+
+    private Car? Spawn((int X, int Y) start, (int X, int Y) end, bool truck)
+    {
+        if (start == end) return null;
         var path = FindPath(start, end);
-        if (path == null || path.Count < 2) return;
+        if (path == null || path.Count < 2) return null;
 
         // Don't spawn on top of another car.
         if (_cars.Any(c => (c.From == path[0] && c.T < Gap) || (c.To == path[0] && c.T > 1 - Gap)))
-            return;
+            return null;
 
-        _cars.Add(new Car(path, _rng.Next(1000), truck));
+        var car = new Car(path, _rng.Next(1000), truck);
+        _cars.Add(car);
+        return car;
     }
 
     private List<(int X, int Y)>? FindPath((int X, int Y) start, (int X, int Y) end)
@@ -356,7 +376,11 @@ public sealed class TrafficSim
             if (car.Stuck > MaxStuck) finished.Add(car);
         }
 
-        foreach (var c in finished) _cars.Remove(c);
+        foreach (var c in finished)
+        {
+            _cars.Remove(c);
+            c.OnFinished?.Invoke();
+        }
     }
 
     private void AddToBox((int, int) box, Car car)
