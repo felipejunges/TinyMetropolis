@@ -299,6 +299,62 @@ public sealed class StockViewModel
     public IRelayCommand SellCommand { get; }
 }
 
+/// <summary>One material line in the auto-build screen. Built once when the screen opens, then refreshed.</summary>
+public sealed partial class AutoBuildRowViewModel : ObservableObject
+{
+    private readonly City _city;
+
+    public AutoBuildRowViewModel(City city, IItem item)
+    {
+        _city = city;
+        Item = item;
+        Name = item.Name;
+        Image = ItemImages.Get(item);
+        Info = $"{City.FormatDuration(City.ProductionDays(item))} · ${item.ProductionCost():N0} each";
+        _target = city.AutoBuildTarget(item);
+        Refresh();
+    }
+
+    public IItem Item { get; }
+    public string Name { get; }
+    public Avalonia.Media.Imaging.Bitmap? Image { get; }
+    public string Info { get; }
+
+    [ObservableProperty] private decimal? _target;
+    [ObservableProperty] private bool _isUnlocked;
+    [ObservableProperty] private int _inWarehouse;
+    [ObservableProperty] private int _inProduction;
+    [ObservableProperty] private int _toMake;
+    [ObservableProperty] private string _status = "";
+    [ObservableProperty] private IBrush _statusBrush = Brushes.Gray;
+
+    partial void OnTargetChanged(decimal? value)
+    {
+        _city.SetAutoBuildTarget(Item, (int)Math.Clamp(value ?? 0, 0, 10_000));
+        Refresh();
+    }
+
+    private static readonly IBrush Ok = new SolidColorBrush(Color.Parse("#7BD88F"));
+    private static readonly IBrush Busy = new SolidColorBrush(Color.Parse("#5BB0F0"));
+    private static readonly IBrush Warn = new SolidColorBrush(Color.Parse("#FF4D3D"));
+
+    public void Refresh()
+    {
+        IsUnlocked = _city.Level >= Item.UnlockLevel;
+        InWarehouse = _city.Count(Item);
+        InProduction = _city.InProduction(Item);
+        ToMake = _city.AutoBuildNeeded(Item);
+
+        var blocker = _city.AutoBuildBlocker(Item);
+        (Status, StatusBrush) =
+            blocker != null ? (blocker, IsUnlocked ? Warn : Brushes.Gray)
+            : _city.AutoBuildTarget(Item) == 0 ? ("Not managed", Brushes.Gray)
+            : ToMake > 0 ? (_city.AutoBuildEnabled ? "Ordering…" : "Ready to order", Busy)
+            : InProduction > 0 ? ("Target covered (some still in production)", Busy)
+            : ("✓ Stock reached", Ok);
+    }
+}
+
 public partial class MainWindowViewModel : ViewModelBase
 {
     private const double AutoSaveIntervalSeconds = 60;
@@ -327,6 +383,7 @@ public partial class MainWindowViewModel : ViewModelBase
         NewCityName = n == 1 ? "My City" : $"City {n}";
         while (SavedCities.Any(c => c.Name == NewCityName)) NewCityName = $"City {++n}";
         IsStartScreenVisible = true;
+        IsAutoBuildVisible = false; // its rows belong to the city being left
         OnPropertyChanged(nameof(CanResume));
     }
 
@@ -906,6 +963,63 @@ public partial class MainWindowViewModel : ViewModelBase
     [RelayCommand]
     private void Withdraw() => OpenBankDialog(BankOperation.Withdraw);
 
+    // ------------------------------------------------------------- auto-build
+
+    [ObservableProperty] private bool _isAutoBuildVisible;
+    [ObservableProperty] private bool _autoBuildEnabled;
+    [ObservableProperty] private string _autoBuildSummary = "";
+    [ObservableProperty] private string _autoBuildResult = "";
+    public ObservableCollection<AutoBuildRowViewModel> AutoBuildRows { get; } = new();
+
+    [RelayCommand]
+    private void OpenAutoBuild()
+    {
+        // Rows are created once per opening so typing in a quantity box isn't interrupted by refreshes.
+        AutoBuildRows.Clear();
+        foreach (var item in City.AutoBuildItems) AutoBuildRows.Add(new AutoBuildRowViewModel(City, item));
+        AutoBuildEnabled = City.AutoBuildEnabled;
+        AutoBuildResult = "";
+        IsAutoBuildVisible = true;
+        RefreshAutoBuild();
+    }
+
+    [RelayCommand]
+    private void CloseAutoBuild() => IsAutoBuildVisible = false;
+
+    partial void OnAutoBuildEnabledChanged(bool value)
+    {
+        City.AutoBuildEnabled = value;
+        RefreshAutoBuild();
+    }
+
+    /// <summary>Runs one auto-build pass now (works whether or not automatic mode is on).</summary>
+    [RelayCommand]
+    private void RunAutoBuild()
+    {
+        var ordered = City.RunAutoBuild();
+        AutoBuildResult = ordered > 0 ? $"Ordered {ordered} item(s)." : "Nothing could be ordered right now — see the status column.";
+        RefreshAutoBuild();
+    }
+
+    [RelayCommand]
+    private void ClearAutoBuildTargets()
+    {
+        foreach (var row in AutoBuildRows) row.Target = 0;
+    }
+
+    private void RefreshAutoBuild()
+    {
+        if (!IsAutoBuildVisible) return;
+        foreach (var row in AutoBuildRows) row.Refresh();
+        var factories = City.Buildings.Where(b => b.Type == BuildingType.MaterialsFactory).ToList();
+        var working = factories.Count(b => b.Operational);
+        var toMake = AutoBuildRows.Sum(r => r.ToMake);
+        AutoBuildSummary = factories.Count == 0
+            ? "No Materials Factory yet — build one to use auto-build."
+            : $"Materials Factories: {working} of {factories.Count} working · {City.AutoBuildFreeSlots} free slot(s) · " +
+              $"{toMake} item(s) still to order · cash ${City.Money:N0}";
+    }
+
     // --------------------------------------------------------------- finances
 
     [ObservableProperty] private bool _isFinanceVisible;
@@ -999,6 +1113,7 @@ public partial class MainWindowViewModel : ViewModelBase
     private void OnCityChanged()
     {
         RefreshFinances();
+        RefreshAutoBuild();
         UpdateBank();
         ValidateBankDialog(); // limits change as money changes
         MoneyText = $"${City.Money:N0}";

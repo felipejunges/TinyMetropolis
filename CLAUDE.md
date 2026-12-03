@@ -15,6 +15,8 @@ City-building game in Avalonia (.NET 10, CommunityToolkit.Mvvm), ported from the
 - After changing buildings or levels, call `City.Recompute()`: it refreshes road connectivity, power/water and police/fire coverage. The UI reads only these computed values.
 - Police/fire coverage is capacity-based: each house uses station capacity equal to its residents (`HouseLevels.ServiceLoad`); stations serve houses ring by ring, nearest first, by road distance. When a ring doesn't fit, the station is full and its reach shrinks (`EffectiveRange`). Logic: `City.AssignService`; tuning: `FacilityLevels.Capacity`. House coverage flags (`PoliceCovered`, `PoliceBy`, `PoliceOverloaded`, …) come from this assignment, not from road distance alone.
 
+- Auto-build (`City.RunAutoBuild`, "🤖 Auto-build" screen): per-material stock targets (`City.AutoBuildItems` = `Materials.All`); to make = target − warehouse − factory queues (ready items count). Runs every tick when enabled, including offline catch-up, so keep it cheap. Targets are saved (`SaveData.AutoBuildTargets`).
+
 ## UI layout
 - Almost all UI is in `Views/MainWindow.axaml` and `ViewModels/MainWindowViewModel.cs` (the small item view models live in that file too).
 - The map is drawn in code in `Controls/CityView.cs`, not XAML.

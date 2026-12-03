@@ -84,6 +84,8 @@ public sealed class City
         foreach (var item in ItemResolver.All) Inventory[item.Code] = 0;
         Xp = 0;
         Finance.Reset(0);
+        AutoBuildTargets.Clear();
+        AutoBuildEnabled = false;
     }
 
     public IReadOnlyList<Building> Buildings => _buildings;
@@ -1196,13 +1198,106 @@ public sealed class City
     /// <summary>Pays for the item, takes its requirements from the warehouse and adds it to the queue.</summary>
     public bool TryOrder(Building building, IItem item, out string? error)
     {
+        if (!OrderSilently(building, item, out error)) return false;
+        RaiseChanged();
+        return true;
+    }
+
+    private bool OrderSilently(Building building, IItem item, out string? error)
+    {
         error = CheckOrder(building, item);
         if (error != null) return false;
         Cash(FinanceCategory.Production, -item.ProductionCost());
         Take(item.Requirements);
         building.Factory!.Enqueue(item);
-        RaiseChanged();
         return true;
+    }
+
+    // ------------------------------------------------------------- auto-build
+
+    /// <summary>Items auto-build can keep in stock: the basic ones made at the Materials Factory.</summary>
+    public static IReadOnlyList<IItem> AutoBuildItems => Materials.All;
+
+    /// <summary>Wanted stock per item code (warehouse + factory queues).</summary>
+    public Dictionary<string, int> AutoBuildTargets { get; } = new();
+
+    /// <summary>When on, <see cref="RunAutoBuild"/> runs on every tick.</summary>
+    public bool AutoBuildEnabled { get; set; }
+
+    public int AutoBuildTarget(IItem item) => AutoBuildTargets.GetValueOrDefault(item.Code);
+
+    public void SetAutoBuildTarget(IItem item, int quantity)
+    {
+        if (quantity > 0) AutoBuildTargets[item.Code] = quantity;
+        else AutoBuildTargets.Remove(item.Code);
+    }
+
+    /// <summary>Units of the item in factory queues (producing, waiting or ready to send).</summary>
+    public int InProduction(IItem item) =>
+        _buildings.Sum(b => b.Factory?.Queue.Count(s => s.Item == item) ?? 0);
+
+    /// <summary>How many more units auto-build has to order: target − warehouse − in production.</summary>
+    public int AutoBuildNeeded(IItem item) =>
+        Math.Max(0, AutoBuildTarget(item) - Count(item) - InProduction(item));
+
+    /// <summary>Working factories that can make the item, with at least one free queue slot.</summary>
+    private IEnumerable<Building> FreeFactoriesFor(IItem item) =>
+        _buildings.Where(b => b.Operational && b.Factory is { HasFreeSpace: true } f && f.CanMake(item));
+
+    /// <summary>Free queue slots in working Materials Factories.</summary>
+    public int AutoBuildFreeSlots =>
+        _buildings.Where(b => b.Operational && b.Type == BuildingType.MaterialsFactory).Sum(b => b.Factory!.FreeSpace);
+
+    /// <summary>Why an item is not being ordered right now, or null when nothing blocks it.</summary>
+    public string? AutoBuildBlocker(IItem item)
+    {
+        if (Level < item.UnlockLevel) return $"Unlocks at level {item.UnlockLevel}";
+        if (AutoBuildNeeded(item) == 0) return null;
+        if (!_buildings.Any(b => b.Factory?.CanMake(item) == true)) return "Build a Materials Factory";
+        if (!_buildings.Any(b => b.Operational && b.Factory?.CanMake(item) == true))
+            return "No working Materials Factory (needs road, power and water)";
+        if (!FreeFactoriesFor(item).Any()) return "Waiting for a free slot (send ready items)";
+        return Money < item.ProductionCost() ? $"Not enough money (${item.ProductionCost():N0} each)" : null;
+    }
+
+    /// <summary>
+    /// Orders what is missing to reach each auto-build target, in free slots of working factories.
+    /// Goes round-robin (one unit per item per round) so no item takes every slot. Returns units ordered.
+    /// </summary>
+    public int RunAutoBuild()
+    {
+        // Cheap early exit (this runs every tick): one pass over the buildings.
+        var factories = _buildings.Where(b => b.Factory != null).ToList();
+        var free = factories.Where(b => b.Operational && b.Factory!.HasFreeSpace).ToList();
+        if (free.Count == 0) return 0;
+
+        var queued = factories.SelectMany(b => b.Factory!.Queue).GroupBy(s => s.Item).ToDictionary(g => g.Key, g => g.Count());
+        var need = new Dictionary<IItem, int>();
+        foreach (var item in AutoBuildItems)
+        {
+            if (Level < item.UnlockLevel || !free.Any(b => b.Factory!.CanMake(item))) continue;
+            var left = AutoBuildTarget(item) - Count(item) - queued.GetValueOrDefault(item);
+            if (left > 0) need[item] = left;
+        }
+
+        var ordered = 0;
+        var progress = true;
+        while (progress && need.Count > 0)
+        {
+            progress = false;
+            foreach (var item in need.Keys.ToList())
+            {
+                var factory = free.Where(b => b.Factory!.HasFreeSpace && b.Factory.CanMake(item))
+                    .OrderByDescending(b => b.Factory!.FreeSpace).FirstOrDefault();
+                if (factory == null || !OrderSilently(factory, item, out _)) continue;
+                ordered++;
+                progress = true;
+                if (--need[item] == 0) need.Remove(item);
+            }
+        }
+
+        if (ordered > 0) RaiseChanged();
+        return ordered;
     }
 
     /// <summary>Moves a waiting item one place earlier (-1) or later (+1) in a sequential factory's queue.</summary>
@@ -1275,6 +1370,9 @@ public sealed class City
             AdvanceDay(); // raises Changed through Recompute()
             changed = false;
         }
+
+        // Auto-build refills freed slots (raises Changed itself when it orders).
+        if (AutoBuildEnabled && AutoBuildTargets.Count > 0 && RunAutoBuild() > 0) changed = false;
 
         if (changed) RaiseChanged();
     }
@@ -1417,6 +1515,8 @@ public sealed class City
         TotalInterestEarned = TotalInterestEarned,
         Inventory = Inventory.Where(i => i.Value > 0).ToDictionary(i => i.Key, i => i.Value),
         Xp = Xp,
+        AutoBuildEnabled = AutoBuildEnabled,
+        AutoBuildTargets = AutoBuildTargets.Count == 0 ? null : new Dictionary<string, int>(AutoBuildTargets),
         FinanceToday = Finance.Today,
         FinanceHistory = Finance.History,
         FinanceAllTime = Finance.AllTime,
@@ -1463,6 +1563,9 @@ public sealed class City
         foreach (var (code, count) in data.Inventory)
             if (ItemResolver.Find(code) != null) Inventory[code] = count;
         Xp = Math.Max(0, data.Xp);
+        foreach (var (code, qty) in data.AutoBuildTargets ?? new Dictionary<string, int>())
+            if (qty > 0 && AutoBuildItems.Any(i => i.Code == code)) AutoBuildTargets[code] = qty;
+        AutoBuildEnabled = data.AutoBuildEnabled;
         Finance.Load(data.FinanceToday, data.FinanceHistory, data.FinanceAllTime, Day);
 
         foreach (var sb in data.Buildings)

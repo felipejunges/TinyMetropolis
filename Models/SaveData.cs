@@ -7,7 +7,7 @@ namespace TinyMetropolis.Models;
 
 public sealed class SaveData
 {
-    public int Version { get; set; } = 9;
+    public int Version { get; set; } = 10;
     public string? CityName { get; set; }
 
     // Summary shown on the start screen (not needed to restore the game).
@@ -27,6 +27,10 @@ public sealed class SaveData
     public long TotalInterestEarned { get; set; }
     public Dictionary<string, int> Inventory { get; set; } = new();
     public long Xp { get; set; }
+
+    /// <summary>Auto-build: wanted stock per material code (null in older saves).</summary>
+    public Dictionary<string, int>? AutoBuildTargets { get; set; }
+    public bool AutoBuildEnabled { get; set; }
     public List<SavedBuilding> Buildings { get; set; } = new();
     public DayLedger? FinanceToday { get; set; }
     public List<DayLedger>? FinanceHistory { get; set; }
