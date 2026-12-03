@@ -349,6 +349,7 @@ public partial class MainWindowViewModel : ViewModelBase
         Log($"🏙 {name} was founded. Good luck, Mayor! Extend the highway (left) with roads, then build houses, power and water. " +
             $"No fires during the first {City.FireGraceDays} days — build a fire station before then!");
         EnterGame();
+        CenterOnHighway();
         AutoSave(); // the city appears in the list right away
     }
 
@@ -559,6 +560,13 @@ public partial class MainWindowViewModel : ViewModelBase
 
     /// <summary>Asks the map to scroll to a tile.</summary>
     public event Action<int, int>? FocusRequested;
+
+    /// <summary>Opens the map on the highway (the map is much bigger than the window).</summary>
+    private void CenterOnHighway()
+    {
+        if (City.Buildings.FirstOrDefault(b => b.IsHighway) is { } h)
+            FocusRequested?.Invoke(h.X + 6, h.Y);
+    }
 
     // ------------------------------------------------------------ alert pop-up
 
@@ -1295,6 +1303,7 @@ public partial class MainWindowViewModel : ViewModelBase
         City.Restore(data);
         Log("📂 Game loaded.");
         CatchUpOfflineTime(data.SavedAtUtc);
+        CenterOnHighway();
     }
 
     /// <summary>Idle progress: simulate the real time that passed since the save.</summary>

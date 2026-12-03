@@ -6,6 +6,8 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 using TinyMetropolis.Models;
 using TinyMetropolis.Models.Factories;
 using TinyMetropolis.ViewModels;
@@ -35,6 +37,16 @@ public sealed class CityView : Control
     private (int X, int Y)? _hover;
     private (int X, int Y)? _lastDragTile;
 
+    // Right-button drag: grab the map and move it.
+    private Point? _panStart;
+    private Vector _panStartOffset;
+    private bool _panning;
+    private ScrollViewer? _scroller;
+
+    // Road preview cache: PlanRoad searches the whole map, so don't repeat it every frame.
+    private ((int X, int Y) Start, (int X, int Y) End, int Version)? _roadKey;
+    private List<(int X, int Y)>? _roadPath;
+
     public CityView()
     {
         Focusable = true;
@@ -60,9 +72,14 @@ public sealed class CityView : Control
         base.OnPointerPressed(e);
         if (_vm == null) return;
         var props = e.GetCurrentPoint(this).Properties;
-        if (props.IsRightButtonPressed)
+        if (props.IsRightButtonPressed && Scroller is { } sv)
         {
-            _vm.CancelTool();
+            // Pan on drag; a plain right-click (no movement) still cancels the tool on release.
+            _panStart = e.GetPosition(sv);
+            _panStartOffset = sv.Offset;
+            _panning = false;
+            e.Pointer.Capture(this);
+            e.Handled = true;
             return;
         }
 
@@ -79,6 +96,19 @@ public sealed class CityView : Control
     {
         base.OnPointerMoved(e);
         if (_vm == null) return;
+        if (_panStart is { } panStart && Scroller is { } sv)
+        {
+            var delta = e.GetPosition(sv) - panStart;
+            if (!_panning && Math.Abs(delta.X) + Math.Abs(delta.Y) > 4)
+            {
+                _panning = true;
+                Cursor = new Cursor(StandardCursorType.SizeAll);
+            }
+
+            if (_panning) sv.Offset = _panStartOffset - delta;
+            return;
+        }
+
         var tile = TileAt(e.GetPosition(this));
         _hover = City.InBounds(tile.X, tile.Y) ? tile : null;
 
@@ -103,6 +133,14 @@ public sealed class CityView : Control
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);
+        if (_panStart != null && e.InitialPressMouseButton == MouseButton.Right)
+        {
+            if (!_panning) _vm?.CancelTool();
+            _panStart = null;
+            _panning = false;
+            Cursor = null;
+        }
+
         _lastDragTile = null;
         e.Pointer.Capture(null);
     }
@@ -125,12 +163,20 @@ public sealed class CityView : Control
         if (focus != null && overlay != (focus.Station.Type == BuildingType.PoliceStation ? OverlayMode.Police : OverlayMode.Fire))
             focus = null; // another overlay was forced by the active tool
 
-        ctx.FillRectangle(Grass, new Rect(0, 0, City.Width * T, City.Height * T));
-        for (var x = 0; x <= City.Width; x++) ctx.DrawLine(GridPen, new Point(x * T, 0), new Point(x * T, City.Height * T));
-        for (var y = 0; y <= City.Height; y++) ctx.DrawLine(GridPen, new Point(0, y * T), new Point(City.Width * T, y * T));
+        // Only the part of the (big) map inside the window is drawn.
+        var view = VisibleArea();
+        ctx.FillRectangle(Grass, view);
+        var x0 = Math.Max(0, (int)(view.Left / T));
+        var x1 = Math.Min(City.Width, (int)Math.Ceiling(view.Right / T));
+        var y0 = Math.Max(0, (int)(view.Top / T));
+        var y1 = Math.Min(City.Height, (int)Math.Ceiling(view.Bottom / T));
+        for (var x = x0; x <= x1; x++) ctx.DrawLine(GridPen, new Point(x * T, y0 * T), new Point(x * T, y1 * T));
+        for (var y = y0; y <= y1; y++) ctx.DrawLine(GridPen, new Point(x0 * T, y * T), new Point(x1 * T, y * T));
 
+        var margin = view.Inflate(2 * T); // badges and stars stick out of the footprint a little
         foreach (var b in city.Buildings)
         {
+            if (!Footprint(b).Intersects(margin)) continue;
             if (b.Type == BuildingType.Road) DrawRoad(ctx, city, b, overlay, focus);
             else DrawBuilding(ctx, city, b, overlay, focus);
         }
@@ -142,6 +188,25 @@ public sealed class CityView : Control
         DrawFires(ctx, city);
         DrawUpgradeEffects(ctx, city);
         DrawGhost(ctx, city);
+    }
+
+    private ScrollViewer? Scroller
+    {
+        get
+        {
+            if (_scroller != null) return _scroller;
+            _scroller = this.FindAncestorOfType<ScrollViewer>();
+            // Culled drawing: redraw when the map is scrolled so new areas appear.
+            if (_scroller != null) _scroller.ScrollChanged += (_, _) => InvalidateVisual();
+            return _scroller;
+        }
+    }
+
+    private Rect VisibleArea()
+    {
+        var full = new Rect(0, 0, City.Width * T, City.Height * T);
+        if (Scroller is not { } sv || sv.Viewport.Width <= 0) return full;
+        return new Rect(sv.Offset.X, sv.Offset.Y, sv.Viewport.Width, sv.Viewport.Height).Intersect(full);
     }
 
     private static Rect Footprint(Building b) => new(b.X * T, b.Y * T, b.Width * T, b.Height * T);
@@ -520,14 +585,16 @@ public sealed class CityView : Control
             TopLevel.GetTopLevel(this)?.RequestAnimationFrame(_ => InvalidateVisual());
     }
 
-    /// <summary>Scrolls the map so that the given tile is visible.</summary>
+    /// <summary>Scrolls the map so that the given tile is in the middle of the window.</summary>
     public void FocusOn(int x, int y) =>
-        RaiseEvent(new RequestBringIntoViewEventArgs
+        // Posted: right after a city opens the window may not be laid out yet.
+        Dispatcher.UIThread.Post(() =>
         {
-            RoutedEvent = RequestBringIntoViewEvent,
-            TargetObject = this,
-            TargetRect = new Rect((x - 4) * T, (y - 4) * T, 10 * T, 10 * T)
-        });
+            if (Scroller is not { } sv) return;
+            sv.Offset = new Vector(
+                Math.Clamp((x + 0.5) * T - sv.Viewport.Width / 2, 0, Math.Max(0, sv.Extent.Width - sv.Viewport.Width)),
+                Math.Clamp((y + 0.5) * T - sv.Viewport.Height / 2, 0, Math.Max(0, sv.Extent.Height - sv.Viewport.Height)));
+        }, DispatcherPriority.Background);
 
     // ------------------------------------------------------------------- fires
 
@@ -769,7 +836,14 @@ public sealed class CityView : Control
             return;
         }
 
-        var path = city.PlanRoad(start, hover);
+        var key = (start, hover, city.Version);
+        if (_roadKey != key)
+        {
+            _roadPath = city.PlanRoad(start, hover);
+            _roadKey = key;
+        }
+
+        var path = _roadPath;
         var error = city.CheckRoadPath(path);
         var fill = new SolidColorBrush(error == null ? Color.FromArgb(130, 80, 255, 80) : Color.FromArgb(130, 255, 60, 60));
         var existing = new Pen(new SolidColorBrush(Color.FromArgb(200, 255, 255, 255)), 1, DashStyle.Dash);

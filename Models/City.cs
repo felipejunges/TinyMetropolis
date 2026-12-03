@@ -22,8 +22,8 @@ public enum OverlayMode
 /// </summary>
 public sealed class City
 {
-    public const int Width = 48;
-    public const int Height = 36;
+    public const int Width = 240;
+    public const int Height = 180;
     public const int Unreached = int.MaxValue;
 
     /// <summary>Real seconds (at 1x speed) that one game day lasts.</summary>
@@ -235,6 +235,9 @@ public sealed class City
 
     /// <summary>Non-null while catching up on time that passed while the game was closed.</summary>
     private OfflineReport? _offline;
+
+    /// <summary>Goes up every time the buildings change (see <see cref="Recompute"/>): lets views cache map-wide work.</summary>
+    public int Version { get; private set; }
 
     private void RaiseChanged()
     {
@@ -654,6 +657,7 @@ public sealed class City
     /// <summary>Recomputes connectivity, utilities and service coverage.</summary>
     public void Recompute()
     {
+        Version++;
         ComputeRoadConnectivity();
         ComputeRoadComponents();
 
