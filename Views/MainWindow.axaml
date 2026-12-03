@@ -78,6 +78,10 @@
                         <TextBlock Classes="label" Text="POPULATION"/>
                         <TextBlock Classes="value" Text="{Binding PopulationText}"/>
                     </StackPanel>
+                    <StackPanel ToolTip.Tip="Average happiness of residents. Police, fire, hospitals, schools and plazas raise it; taxes scale with it (0% = ×0.5, 50% = ×1.0, 100% = ×1.5).">
+                        <TextBlock Classes="label" Text="HAPPINESS"/>
+                        <TextBlock Classes="value" Text="{Binding HappinessText}" Foreground="{Binding HappinessBrush}"/>
+                    </StackPanel>
                     <StackPanel>
                         <TextBlock Classes="label" Text="ELECTRICITY"/>
                         <TextBlock Classes="value" Text="{Binding PowerText}" Foreground="{Binding PowerBrush}"/>
@@ -140,9 +144,11 @@
                         <ComboBoxItem Content="Fire coverage"/>
                         <ComboBoxItem Content="Hospital coverage"/>
                         <ComboBoxItem Content="School coverage"/>
+                        <ComboBoxItem Content="Plaza reach"/>
+                        <ComboBoxItem Content="Happiness"/>
                     </ComboBox>
                     <TextBlock Classes="label" TextWrapping="Wrap" Margin="0,6,0,0"
-                               Text="Roads: click the first tile, then the last one. Drag to bulldoze. Drag with the right button to move the map; a right-click or Esc cancels. Select an intersection to set stop signs or traffic lights. Police, fire, hospitals and schools serve houses by ROAD distance."/>
+                               Text="Roads: click the first tile, then the last one. Drag to bulldoze. Drag with the right button to move the map; a right-click or Esc cancels. Select an intersection to set stop signs or traffic lights. Police, fire, hospitals, schools and plazas serve houses by ROAD distance."/>
                 </StackPanel>
                 <TextBlock DockPanel.Dock="Top" Classes="label" Text="BUILD" Margin="2,0,0,4"/>
                 <ScrollViewer>

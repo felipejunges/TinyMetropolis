@@ -374,6 +374,7 @@ public sealed class CityView : Control
         BuildingType.FireStation => OverlayMode.Fire,
         BuildingType.Hospital => OverlayMode.Health,
         BuildingType.School => OverlayMode.Education,
+        BuildingType.Plaza => OverlayMode.Plaza,
         _ => OverlayMode.None
     };
 
@@ -384,6 +385,7 @@ public sealed class CityView : Control
         OverlayMode.Fire => (city.FireDistance, city.FireReach, BuildingType.FireStation, Color.FromRgb(255, 110, 40)),
         OverlayMode.Health => (city.HealthDistance, city.HealthReach, BuildingType.Hospital, Color.FromRgb(40, 200, 160)),
         OverlayMode.Education => (city.EducationDistance, city.EducationReach, BuildingType.School, Color.FromRgb(240, 190, 40)),
+        OverlayMode.Plaza => (city.PlazaDistance, city.PlazaReach, BuildingType.Plaza, Color.FromRgb(90, 200, 90)),
         _ => null
     };
 
@@ -422,6 +424,7 @@ public sealed class CityView : Control
                 DrawService(ctx, r, Color.FromRgb(215, 160, 30), "SCHOOL");
                 break;
             case BuildingType.SewagePlant: DrawSewagePlant(ctx, r); break;
+            case BuildingType.Plaza: DrawPlaza(ctx, r); break;
         }
 
         if (!b.Operational)
@@ -489,14 +492,27 @@ public sealed class CityView : Control
         // Overlays
         if (overlay == OverlayMode.Utilities && (b.PowerUse > 0 || b.WaterUse > 0 || b.SewageUse > 0))
             ctx.DrawRectangle(null, b.Operational ? CoveredPen : UncoveredPen, r);
-        if (b.Type == BuildingType.House && overlay is OverlayMode.Police or OverlayMode.Fire or OverlayMode.Health or OverlayMode.Education)
+        // Happiness overlay: red (unhappy) → green (happy) frame and the score.
+        if (b.Type == BuildingType.House && overlay == OverlayMode.Happiness && b.Level > 0)
+        {
+            var h = city.HappinessOf(b);
+            var c = h >= 50
+                ? Color.FromRgb((byte)(240 - (h - 50) * 3.6), 210, 60)
+                : Color.FromRgb(240, (byte)(60 + h * 3), 60);
+            ctx.DrawRectangle(new SolidColorBrush(Color.FromArgb(70, c.R, c.G, c.B)), new Pen(new SolidColorBrush(c), 3), r);
+            DrawText(ctx, h.ToString(), r.Center, 11, Brushes.White, StarBackground);
+        }
+
+        if (b.Type == BuildingType.House && overlay is OverlayMode.Police or OverlayMode.Fire or OverlayMode.Health
+                or OverlayMode.Education or OverlayMode.Plaza)
         {
             var covered = overlay switch
             {
                 OverlayMode.Police => b.PoliceCovered,
                 OverlayMode.Fire => b.FireCovered,
                 OverlayMode.Health => b.HealthCovered,
-                _ => b.EducationCovered
+                OverlayMode.Education => b.EducationCovered,
+                _ => b.PlazaNearby
             };
             // With a station selected: green = protected by it, gold = only by other stations, red = not protected.
             var pen = focus == null ? (covered ? CoveredPen : UncoveredPen)
@@ -805,6 +821,20 @@ public sealed class CityView : Control
         ctx.DrawEllipse(tower, OutlinePen, new Point(r.X + r.Width * 0.7, r.Y + r.Height * 0.35), r.Width * 0.2, r.Height * 0.2);
         ctx.FillRectangle(Brushes.Gold, new Rect(r.X, r.Bottom - 16, r.Width, 16));
         DrawText(ctx, "⚡ POWER", new Point(r.Center.X, r.Bottom - 8), 9, Brushes.Black);
+    }
+
+    private static void DrawPlaza(DrawingContext ctx, Rect r)
+    {
+        ctx.DrawRectangle(new SolidColorBrush(Color.FromRgb(90, 170, 80)), OutlinePen, r);
+        // Paths crossing to a fountain in the middle, trees in the corners.
+        var path = new SolidColorBrush(Color.FromRgb(215, 200, 160));
+        ctx.FillRectangle(path, new Rect(r.Center.X - 3, r.Y, 6, r.Height));
+        ctx.FillRectangle(path, new Rect(r.X, r.Center.Y - 3, r.Width, 6));
+        ctx.DrawEllipse(path, null, r.Center, 9, 9);
+        ctx.DrawEllipse(new SolidColorBrush(Color.FromRgb(80, 160, 230)), OutlinePen, r.Center, 6, 6);
+        var tree = new SolidColorBrush(Color.FromRgb(40, 120, 50));
+        foreach (var (fx, fy) in new[] { (0.22, 0.22), (0.78, 0.22), (0.22, 0.78), (0.78, 0.78) })
+            ctx.DrawEllipse(tree, null, new Point(r.X + r.Width * fx, r.Y + r.Height * fy), 5, 5);
     }
 
     private static void DrawSewagePlant(DrawingContext ctx, Rect r)

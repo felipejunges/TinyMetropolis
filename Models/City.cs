@@ -15,7 +15,9 @@ public enum OverlayMode
     Police,
     Fire,
     Health,
-    Education
+    Education,
+    Plaza,
+    Happiness
 }
 
 /// <summary>
@@ -192,12 +194,14 @@ public sealed class City
     public int[,] FireDistance { get; } = new int[Width, Height];
     public int[,] HealthDistance { get; } = new int[Width, Height];
     public int[,] EducationDistance { get; } = new int[Width, Height];
+    public int[,] PlazaDistance { get; } = new int[Width, Height];
 
     /// <summary>How many more road tiles the coverage extends beyond this tile (-1 = not covered).</summary>
     public int[,] PoliceReach { get; } = new int[Width, Height];
     public int[,] FireReach { get; } = new int[Width, Height];
     public int[,] HealthReach { get; } = new int[Width, Height];
     public int[,] EducationReach { get; } = new int[Width, Height];
+    public int[,] PlazaReach { get; } = new int[Width, Height];
 
     public int MaxServiceRange(BuildingType station) =>
         _buildings.Where(b => b.Type == station).Select(b => b.ServiceRange).DefaultIfEmpty(Defs.Get(station).ServiceRange).Max();
@@ -762,6 +766,11 @@ public sealed class City
         ComputeCoverage(BuildingType.Hospital, HealthDistance, HealthReach);
         ComputeCoverage(BuildingType.School, EducationDistance, EducationReach);
 
+        // Plazas have no capacity: they reach every house within range by road.
+        foreach (var p in _buildings.Where(b => b.Type == BuildingType.Plaza))
+            p.EffectiveRange = p.Operational ? p.ServiceRange : -1;
+        ComputeCoverage(BuildingType.Plaza, PlazaDistance, PlazaReach);
+
         foreach (var b in _buildings.Where(b => b.Type != BuildingType.Road))
         {
             if (b.Type == BuildingType.House)
@@ -782,6 +791,7 @@ public sealed class City
                 b.EducationBy = ea.Station;
                 b.EducationDistance = b.EducationCovered ? ea.Distance : Unreached;
                 b.EducationOverloaded = !b.EducationCovered && education.InRange.Contains(b);
+                b.PlazaDistance = BestRoadDistance(b, PlazaDistance, PlazaReach);
             }
             else
             {
@@ -1069,6 +1079,13 @@ public sealed class City
     public HashSet<Building> HousesCoveredBy(Building station) =>
         _buildings.Where(b => b.Type == BuildingType.House && (b.PoliceBy == station || b.FireBy == station || b.HealthBy == station || b.EducationBy == station)).ToHashSet();
 
+    /// <summary>Houses a plaza reaches (any of their road tiles is within its range).</summary>
+    public HashSet<Building> HousesNearPlaza(Building plaza)
+    {
+        var coverage = CoverageOf(plaza);
+        return _buildings.Where(h => h.Type == BuildingType.House && AdjacentRoads(h).Any(coverage.ContainsKey)).ToHashSet();
+    }
+
     /// <summary>Distance (by road) to the station that covers this building best, or Unreached.</summary>
     private int BestRoadDistance(Building b, int[,] dist, int[,] reach)
     {
@@ -1177,15 +1194,41 @@ public sealed class City
         _ => null
     };
 
+    /// <summary>Taxes scale with happiness (see <see cref="Happiness.TaxMultiplier"/>); sick houses pay nothing.</summary>
     public int HouseIncome(Building b)
     {
         if (b.Type != BuildingType.House || !b.Operational || IsSick(b)) return 0;
-        double income = b.Residents * TaxPerResident;
-        if (!b.PoliceCovered) income *= 0.75; // crime scares tax payers away
-        if (!b.FireCovered) income *= 0.9;
-        if (!b.HealthCovered) income *= 0.85; // sick residents work (and pay) less
-        if (b.EducationCovered) income *= 1 + HouseLevels.SchoolTaxBonus; // educated residents earn more
-        return (int)Math.Round(income);
+        return (int)Math.Round(b.Residents * TaxPerResident * Happiness.TaxMultiplier(HappinessOf(b)));
+    }
+
+    /// <summary>What adds to or takes from a house's happiness, with the points of each.</summary>
+    public List<(string Label, int Points)> HappinessFactors(Building b)
+    {
+        var f = new List<(string, int)>
+        {
+            ("police", b.PoliceCovered ? Happiness.PoliceCovered : Happiness.PoliceMissing),
+            ("fire", b.FireCovered ? Happiness.FireCovered : Happiness.FireMissing),
+            ("hospital", b.HealthCovered ? Happiness.HealthCovered : Happiness.HealthMissing)
+        };
+        if (b.EducationCovered) f.Add(("school", Happiness.School));
+        if (b.PlazaNearby) f.Add(("plaza", Happiness.Plaza));
+        if (IsSick(b)) f.Add(("sick", Happiness.Sick));
+        return f;
+    }
+
+    /// <summary>Happiness of a house, 0–100.</summary>
+    public int HappinessOf(Building b) =>
+        Math.Clamp(Happiness.Base + HappinessFactors(b).Sum(f => f.Points), 0, 100);
+
+    /// <summary>City happiness: average of the houses, weighted by residents (-1 when nobody lives here).</summary>
+    public int AverageHappiness
+    {
+        get
+        {
+            var homes = _buildings.Where(b => b.Type == BuildingType.House && b.Residents > 0).ToList();
+            var people = homes.Sum(h => h.Residents);
+            return people == 0 ? -1 : (int)Math.Round(homes.Sum(h => (double)HappinessOf(h) * h.Residents) / people);
+        }
     }
 
     private void RandomEvents()
@@ -1857,6 +1900,7 @@ public sealed class City
             if (FireDistance[b.X, b.Y] != Unreached) sb.AppendLine($"Fire: {FireDistance[b.X, b.Y]} tiles from station");
             if (HealthDistance[b.X, b.Y] != Unreached) sb.AppendLine($"Health: {HealthDistance[b.X, b.Y]} tiles from hospital");
             if (EducationDistance[b.X, b.Y] != Unreached) sb.AppendLine($"School: {EducationDistance[b.X, b.Y]} tiles from school");
+            if (PlazaDistance[b.X, b.Y] != Unreached) sb.AppendLine($"Plaza: {PlazaDistance[b.X, b.Y]} tiles from plaza");
             sb.AppendLine($"Upkeep: ${b.Upkeep}/day");
             return sb.ToString();
         }
@@ -1878,7 +1922,13 @@ public sealed class City
         if (b.PowerOutput > 0) sb.AppendLine($"Produces: {b.PowerOutput} MW");
         if (b.WaterOutput > 0) sb.AppendLine($"Produces: {b.WaterOutput} kL {(b.Operational ? "" : "(stopped)")}");
         if (b.SewageOutput > 0) sb.AppendLine($"Treats: {b.SewageOutput} kL of sewage {(b.Operational ? "" : "(stopped)")}");
-        if (b.ServiceRange > 0)
+        if (b.Type == BuildingType.Plaza)
+        {
+            sb.AppendLine(b.Operational
+                ? $"Reaches {b.ServiceRange} road tiles · 🌳 {HousesNearPlaza(b).Count} house(s) nearby get +{Happiness.Plaza} happiness"
+                : $"Reaches {b.ServiceRange} road tiles (inactive: needs a road to the highway)");
+        }
+        else if (b.ServiceRange > 0)
         {
             if (!b.Operational)
                 sb.AppendLine($"Covers: {b.ServiceRange} road tiles (inactive)\n🛡 Serves nothing right now (needs road, power, water and sewage)");
@@ -1952,14 +2002,22 @@ public sealed class City
 
         if (b.Type == BuildingType.House)
         {
+            if (b.Level > 0)
+            {
+                var happy = HappinessOf(b);
+                sb.AppendLine($"{Happiness.Face(happy)} Happiness: {happy}/100 → taxes ×{Happiness.TaxMultiplier(happy):0.00}");
+                sb.AppendLine("  " + string.Join(" · ", new[] { $"base {Happiness.Base}" }
+                    .Concat(HappinessFactors(b).Select(f => $"{f.Label} {(f.Points >= 0 ? "+" : "−")}{Math.Abs(f.Points)}"))));
+            }
             sb.AppendLine(b.PoliceCovered ? $"Police: ✔ ({b.PoliceDistance} road tiles)"
-                : b.PoliceOverloaded ? "Police: ✘ stations nearby are full (-25% tax)" : "Police: ✘ not covered (-25% tax)");
+                : b.PoliceOverloaded ? "Police: ✘ stations nearby are full" : "Police: ✘ not covered");
             sb.AppendLine(b.FireCovered ? $"Fire: ✔ ({b.FireDistance} road tiles)"
-                : b.FireOverloaded ? "Fire: ✘ stations nearby are full (-10% tax)" : "Fire: ✘ not covered (-10% tax)");
-            sb.AppendLine(b.EducationCovered ? $"School: ✔ ({b.EducationDistance} road tiles, +{HouseLevels.SchoolTaxBonus:P0} tax)"
-                : b.EducationOverloaded ? "School: ✘ schools nearby are full" : "School: ✘ not covered (a school adds tax)");
+                : b.FireOverloaded ? "Fire: ✘ stations nearby are full" : "Fire: ✘ not covered");
             sb.AppendLine(b.HealthCovered ? $"Health: ✔ ({b.HealthDistance} road tiles)"
-                : b.HealthOverloaded ? "Health: ✘ hospitals nearby are full (-15% tax)" : "Health: ✘ not covered (-15% tax)");
+                : b.HealthOverloaded ? "Health: ✘ hospitals nearby are full" : "Health: ✘ not covered");
+            sb.AppendLine(b.EducationCovered ? $"School: ✔ ({b.EducationDistance} road tiles)"
+                : b.EducationOverloaded ? "School: ✘ schools nearby are full" : "School: ✘ not covered");
+            sb.AppendLine(b.PlazaNearby ? $"Plaza: ✔ ({b.PlazaDistance} road tiles)" : "Plaza: ✘ none nearby");
             sb.AppendLine($"Uses {HouseLevels.ServiceLoad(b.Level)} of a station's / hospital's capacity");
             if (IsSick(b))
                 sb.AppendLine($"  🤒 Residents are sick: no taxes, no upgrades · recover in {FormatDuration(SickLeft(b))}");

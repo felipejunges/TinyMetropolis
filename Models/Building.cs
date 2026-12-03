@@ -78,6 +78,10 @@ public sealed class Building
     public Building? HealthBy { get; set; }
     public Building? EducationBy { get; set; }
 
+    /// <summary>Houses: road distance to the nearest plaza that reaches them (Unreached = none).</summary>
+    public int PlazaDistance { get; set; } = City.Unreached;
+    public bool PlazaNearby => PlazaDistance != City.Unreached;
+
     /// <summary>Stations: residents protected right now (out of <see cref="ServiceCapacity"/>).</summary>
     public int ServiceLoad { get; set; }
 

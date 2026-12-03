@@ -28,7 +28,8 @@ public enum BuildingType
     FireStation,
     Hospital,
     School,
-    SewagePlant
+    SewagePlant,
+    Plaza
 }
 
 /// <summary>Static data describing a kind of construction.</summary>
@@ -82,11 +83,13 @@ public static class Defs
         [BuildingType.Hospital] = new(BuildingType.Hospital, "Hospital", 2, 2, 2500, 30, 6, 4, 0, 0, 8,
             "Treats up to 600 residents in houses up to 8 road tiles away (nearest first)."),
         [BuildingType.School] = new(BuildingType.School, "School", 2, 2, 2200, 20, 4, 2, 0, 0, 8,
-            $"Teaches up to 600 residents in houses up to 8 road tiles away (nearest first): +{HouseLevels.SchoolTaxBonus:P0} tax from them."),
+            $"Teaches up to 600 residents in houses up to 8 road tiles away (nearest first): +{Happiness.School} happiness."),
         [BuildingType.SewagePlant] = new(BuildingType.SewagePlant, "Sewage Plant", 2, 2, 2000, 10, 4, 0, 0, 0, 0,
             $"Treats 40 kL of sewage (every building makes as much sewage as the water it uses). Needs electricity. " +
             $"Costs a base upkeep plus ${UtilityCosts.PerSewageKlUsed:0.##}/day per kL treated.",
             SewageOutput: 40),
+        [BuildingType.Plaza] = new(BuildingType.Plaza, "Plaza", 2, 2, 800, 5, 0, 0, 0, 0, 6,
+            $"A green square: houses up to 6 road tiles away get +{Happiness.Plaza} happiness (no capacity limit). Needs only a road."),
     };
 
     public static BuildingDef Get(BuildingType type) => All[type];
@@ -95,9 +98,6 @@ public static class Defs
 public static class HouseLevels
 {
     public const int MaxLevel = 5;
-
-    /// <summary>Extra tax paid by houses covered by a school (educated residents earn more).</summary>
-    public const double SchoolTaxBonus = 0.2;
 
     /// <summary>House level from which hospital coverage is required to upgrade.</summary>
     public const int HealthRequiredFrom = 3;
@@ -134,6 +134,25 @@ public static class HouseLevels
 
     /// <summary>How much of a police / fire station's, hospital's or school's capacity a house uses (its residents).</summary>
     public static int ServiceLoad(int level) => Residents[Math.Clamp(level, 0, MaxLevel)];
+}
+
+/// <summary>
+/// Happiness of a house (0–100): a base plus points from what serves it. Taxes scale with it:
+/// 0 → ×0.5, 50 → ×1.0, 100 → ×1.5. See City.HappinessFactors.
+/// </summary>
+public static class Happiness
+{
+    public const int Base = 40;
+    public const int PoliceCovered = 10, PoliceMissing = -15;
+    public const int FireCovered = 5, FireMissing = -10;
+    public const int HealthCovered = 10, HealthMissing = -10;
+    public const int School = 10;
+    public const int Plaza = 15;
+    public const int Sick = -30;
+
+    public static double TaxMultiplier(int happiness) => 0.5 + Math.Clamp(happiness, 0, 100) / 100.0;
+
+    public static string Face(int happiness) => happiness >= 75 ? "😄" : happiness >= 50 ? "🙂" : happiness >= 30 ? "😐" : "☹";
 }
 
 /// <summary>Warehouse levels: more capacity, paid with money and special items.</summary>

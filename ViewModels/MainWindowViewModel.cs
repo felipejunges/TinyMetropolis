@@ -510,6 +510,8 @@ public partial class MainWindowViewModel : ViewModelBase
 
     [ObservableProperty] private string _moneyText = "";
     [ObservableProperty] private string _populationText = "";
+    [ObservableProperty] private string _happinessText = "";
+    [ObservableProperty] private IBrush _happinessBrush = Brushes.LightGreen;
     [ObservableProperty] private string _dateText = "";
     [ObservableProperty] private string _powerText = "";
     [ObservableProperty] private string _waterText = "";
@@ -567,6 +569,8 @@ public partial class MainWindowViewModel : ViewModelBase
                 Build(BuildingType.FireStation),
                 Build(BuildingType.Hospital),
                 Build(BuildingType.School)),
+            new("🌳 Leisure",
+                Build(BuildingType.Plaza)),
         };
         Tools = ToolCategories.SelectMany(c => c.Tools).ToList();
         foreach (var tool in Tools)
@@ -749,11 +753,13 @@ public partial class MainWindowViewModel : ViewModelBase
         BuildingType.FireStation => OverlayMode.Fire,
         BuildingType.Hospital => OverlayMode.Health,
         BuildingType.School => OverlayMode.Education,
+        BuildingType.Plaza => OverlayMode.Plaza,
         BuildingType.PowerPlant or BuildingType.WaterPump or BuildingType.SewagePlant => OverlayMode.Utilities,
         _ when StationFocus?.Station.Type == BuildingType.PoliceStation => OverlayMode.Police,
         _ when StationFocus?.Station.Type == BuildingType.FireStation => OverlayMode.Fire,
         _ when StationFocus?.Station.Type == BuildingType.Hospital => OverlayMode.Health,
         _ when StationFocus?.Station.Type == BuildingType.School => OverlayMode.Education,
+        _ when StationFocus?.Station.Type == BuildingType.Plaza => OverlayMode.Plaza,
         _ => (OverlayMode)OverlayIndex
     };
 
@@ -1192,6 +1198,9 @@ public partial class MainWindowViewModel : ViewModelBase
         MoneyText = $"${City.Money:N0}";
         MoneyBrush = City.Money < 0 ? Brushes.OrangeRed : Brushes.LightGreen;
         PopulationText = $"{City.Population:N0}";
+        var happy = City.AverageHappiness;
+        HappinessText = happy < 0 ? "—" : $"{Happiness.Face(happy)} {happy}%";
+        HappinessBrush = happy < 0 ? Brushes.Gray : happy >= 60 ? Brushes.LightGreen : happy >= 40 ? Brushes.Gold : Brushes.OrangeRed;
         DateText = City.DateText;
         PowerText = $"{City.PowerUsed}/{City.PowerSupply} MW";
         PowerBrush = City.PowerDemand > City.PowerSupply ? Brushes.OrangeRed : Brushes.Gold;
@@ -1282,6 +1291,8 @@ public partial class MainWindowViewModel : ViewModelBase
             var coverage = City.CoverageOf(b);
             StationFocus = new StationFocus(b, coverage, City.HousesCoveredBy(b));
         }
+        else if (b is { Type: BuildingType.Plaza })
+            StationFocus = new StationFocus(b, City.CoverageOf(b), City.HousesNearPlaza(b));
         else StationFocus = null;
         UpgradeButtonText = b != null && b.IsUpgradable && b.Type != BuildingType.House && b.Level < b.MaxLevel
             ? $"⬆ Upgrade to Lv {b.Level + 1} (${FacilityLevels.UpgradeCost(b.Def, b.Level + 1):N0})"
@@ -1619,6 +1630,7 @@ public static class BuildingColors
         BuildingType.Hospital => Color.FromRgb(40, 170, 150),
         BuildingType.School => Color.FromRgb(230, 180, 40),
         BuildingType.SewagePlant => Color.FromRgb(120, 100, 70),
+        BuildingType.Plaza => Color.FromRgb(80, 180, 80),
         _ => Colors.Gray
     };
 }
