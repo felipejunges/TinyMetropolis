@@ -578,6 +578,7 @@ public partial class MainWindowViewModel : ViewModelBase
         City.Message += Log;
         City.Alert += OnAlert;
         City.LevelUp += (_, text) => OnLevelUp(text);
+        City.SpecialFound += OnSpecialFound;
         OnCityChanged();
 
         _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(33) };
@@ -650,8 +651,32 @@ public partial class MainWindowViewModel : ViewModelBase
         ToastBorder = SuccessBorder;
     }
 
+    /// <summary>Specials announced by the pop-up on screen now (several can drop in one "send all").</summary>
+    private readonly List<string> _toastSpecials = new();
+
+    /// <summary>Good news: a special item turned up in a delivery. Clicking opens the warehouse tab.</summary>
+    private void OnSpecialFound(IItem special, IItem delivered)
+    {
+        // Keep adding to the pop-up while it still shows specials (one "send all" can find several).
+        var names = IsToastVisible && _toastOpensWarehouse ? new List<string>(_toastSpecials) : new List<string>();
+        names.Add(special.Name);
+
+        OnAlert(names.Count == 1
+            ? $"🎁 You found a special item: {special.Name}! (while delivering {delivered.Name})"
+            : $"🎁 You found {names.Count} special items: {string.Join(", ", names)}!", -1, -1);
+        ToastHint = "Special items upgrade warehouses · click to open the warehouse";
+        ToastBackground = SuccessBackground;
+        ToastBorder = SuccessBorder;
+        _toastSpecials.AddRange(names);
+        _toastOpensWarehouse = true;
+    }
+
+    private bool _toastOpensWarehouse;
+
     private void OnAlert(string text, int x, int y)
     {
+        _toastOpensWarehouse = false;
+        _toastSpecials.Clear();
         ToastText = text;
         _toastTarget = (x, y);
         ToastHint = x >= 0 ? "Click to see where it happened" : "";
@@ -666,6 +691,12 @@ public partial class MainWindowViewModel : ViewModelBase
     private void ShowToastTarget()
     {
         IsToastVisible = false;
+        if (_toastOpensWarehouse)
+        {
+            SideTabIndex = WarehouseTab;
+            return;
+        }
+
         if (_toastTarget.X < 0) return; // e.g. level-up: nothing to show on the map
         SelectedBuilding = City.At(_toastTarget.X, _toastTarget.Y);
         FocusRequested?.Invoke(_toastTarget.X, _toastTarget.Y);
@@ -766,6 +797,7 @@ public partial class MainWindowViewModel : ViewModelBase
     [ObservableProperty] private int _sideTabIndex;
 
     private const int InspectorTab = 0;
+    private const int WarehouseTab = 1;
 
     partial void OnSelectedBuildingChanged(Building? value)
     {

@@ -225,6 +225,9 @@ public sealed class City
     public event Action? Changed;
     public event Action<string>? Message;
 
+    /// <summary>A special item was found while delivering (special, delivered item). Not raised offline.</summary>
+    public event Action<IItem, IItem>? SpecialFound;
+
     /// <summary>Important event at a map position (e.g. a fire), shown as a pop-up.</summary>
     public event Action<string, int, int>? Alert;
 
@@ -1438,6 +1441,7 @@ public sealed class City
                 {
                     Inventory[special.Code]++;
                     RaiseMessage($"🎁 Found a {special.Name} while delivering {slot.Item.Name}! Use it to upgrade warehouses.");
+                    if (_offline == null) SpecialFound?.Invoke(special, slot.Item);
                 }
             }
         }
