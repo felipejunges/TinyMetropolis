@@ -59,7 +59,7 @@ public static class FinanceInfo
         FinanceCategory.Production => "Production orders",
         FinanceCategory.UpkeepRoads => "Upkeep: roads",
         FinanceCategory.UpkeepUtilities => "Upkeep: power & water",
-        FinanceCategory.UpkeepServices => "Upkeep: police & fire",
+        FinanceCategory.UpkeepServices => "Upkeep: police, fire & health",
         FinanceCategory.UpkeepIndustry => "Upkeep: industry",
         FinanceCategory.LoanInterest => "Loan interest",
         FinanceCategory.Robberies => "Robberies",
@@ -75,7 +75,7 @@ public static class FinanceInfo
     {
         BuildingType.Road => FinanceCategory.UpkeepRoads,
         BuildingType.PowerPlant or BuildingType.WaterPump => FinanceCategory.UpkeepUtilities,
-        BuildingType.PoliceStation or BuildingType.FireStation => FinanceCategory.UpkeepServices,
+        BuildingType.PoliceStation or BuildingType.FireStation or BuildingType.Hospital => FinanceCategory.UpkeepServices,
         BuildingType.Warehouse => FinanceCategory.UpkeepIndustry,
         _ when FactoryCatalog.IsFactory(t) => FinanceCategory.UpkeepIndustry,
         _ => null

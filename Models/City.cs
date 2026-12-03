@@ -13,7 +13,8 @@ public enum OverlayMode
     None,
     Utilities,
     Police,
-    Fire
+    Fire,
+    Health
 }
 
 /// <summary>
@@ -176,10 +177,12 @@ public sealed class City
     /// <summary>Road distance to the station whose coverage reaches furthest past this tile.</summary>
     public int[,] PoliceDistance { get; } = new int[Width, Height];
     public int[,] FireDistance { get; } = new int[Width, Height];
+    public int[,] HealthDistance { get; } = new int[Width, Height];
 
     /// <summary>How many more road tiles the coverage extends beyond this tile (-1 = not covered).</summary>
     public int[,] PoliceReach { get; } = new int[Width, Height];
     public int[,] FireReach { get; } = new int[Width, Height];
+    public int[,] HealthReach { get; } = new int[Width, Height];
 
     public int MaxServiceRange(BuildingType station) =>
         _buildings.Where(b => b.Type == station).Select(b => b.ServiceRange).DefaultIfEmpty(Defs.Get(station).ServiceRange).Max();
@@ -243,6 +246,15 @@ public sealed class City
     public const double BurnDays = 0.6;
 
     public static int RebuildCost => Defs.Get(BuildingType.House).Cost / 2;
+
+    // Disease: houses without hospital coverage can fall sick; it spreads to uncovered neighbours.
+    public const double DiseaseChancePerDay = 0.03;
+    public const double SickDays = 6;
+    public const double DiseaseSpreadChance = 0.3;
+    public const int DiseaseSpreadTiles = 6;
+
+    public bool IsSick(Building b) => b.SickUntil > Time;
+    public double SickLeft(Building b) => Math.Max(0, b.SickUntil - Time);
 
     private double ClearTime(Building ruin) => Math.Max(0, ruin.ClearTime - Time);
 
@@ -513,10 +525,13 @@ public sealed class City
         var next = b.Level + 1;
         if (CooldownLeft(b) > 0) return $"Residents are settling in: ready in {FormatDuration(CooldownLeft(b))}";
         if (RequestWaitLeft(b) > 0) return $"Waiting for the new request: arrives in {FormatDuration(RequestWaitLeft(b))}";
+        if (IsSick(b)) return $"Residents are sick: they recover in {FormatDuration(SickLeft(b))} (or at once with a hospital)";
         if (!b.Connected) return "Needs a road connection to the highway";
         // An empty lot uses nothing yet; the spare power/water check below covers the new house.
         if (b.Level > 0 && !b.Powered) return "Needs electricity";
         if (b.Level > 0 && !b.Watered) return "Needs water";
+        if (next >= HouseLevels.HealthRequiredFrom && !b.HealthCovered)
+            return b.HealthOverloaded ? "Hospitals nearby are full: build or upgrade one" : "Needs hospital coverage (by road)";
         if (next >= HouseLevels.PoliceRequiredFrom && !b.PoliceCovered)
             return b.PoliceOverloaded ? "Police stations nearby are full: build or upgrade one" : "Needs police coverage (by road)";
         if (next >= HouseLevels.FireRequiredFrom && !b.FireCovered)
@@ -723,8 +738,10 @@ public sealed class City
 
         var police = AssignService(BuildingType.PoliceStation);
         var fire = AssignService(BuildingType.FireStation);
+        var health = AssignService(BuildingType.Hospital);
         ComputeCoverage(BuildingType.PoliceStation, PoliceDistance, PoliceReach);
         ComputeCoverage(BuildingType.FireStation, FireDistance, FireReach);
+        ComputeCoverage(BuildingType.Hospital, HealthDistance, HealthReach);
 
         foreach (var b in _buildings.Where(b => b.Type != BuildingType.Road))
         {
@@ -738,6 +755,10 @@ public sealed class City
                 b.FireDistance = b.FireCovered ? fa.Distance : Unreached;
                 b.PoliceOverloaded = !b.PoliceCovered && police.InRange.Contains(b);
                 b.FireOverloaded = !b.FireCovered && fire.InRange.Contains(b);
+                b.HealthCovered = health.Assigned.TryGetValue(b, out var ha);
+                b.HealthBy = ha.Station;
+                b.HealthDistance = b.HealthCovered ? ha.Distance : Unreached;
+                b.HealthOverloaded = !b.HealthCovered && health.InRange.Contains(b);
             }
             else
             {
@@ -745,7 +766,16 @@ public sealed class City
                 b.FireDistance = BestRoadDistance(b, FireDistance, FireReach);
                 b.PoliceCovered = b.PoliceDistance != Unreached;
                 b.FireCovered = b.FireDistance != Unreached;
+                b.HealthDistance = BestRoadDistance(b, HealthDistance, HealthReach);
+                b.HealthCovered = b.HealthDistance != Unreached;
             }
+        }
+
+        // A hospital reaching a sick house treats it at once.
+        foreach (var h in _buildings.Where(b => b.Type == BuildingType.House && b.HealthCovered && IsSick(b)))
+        {
+            h.SickUntil = 0;
+            RaiseMessage($"💊 A hospital treated the sick residents at ({h.X},{h.Y}).");
         }
 
         Population = _buildings.Sum(b => b.Residents);
@@ -817,7 +847,7 @@ public sealed class City
     private static int PowerPriority(Building b) => b.Type switch
     {
         BuildingType.WaterPump => 0,
-        BuildingType.PoliceStation or BuildingType.FireStation or BuildingType.Warehouse => 1,
+        BuildingType.PoliceStation or BuildingType.FireStation or BuildingType.Hospital or BuildingType.Warehouse => 1,
         _ when b.IsFactory => 2,
         _ => 3
     };
@@ -990,7 +1020,7 @@ public sealed class City
 
     /// <summary>Houses protected by one station (it reaches them and they fit in its capacity).</summary>
     public HashSet<Building> HousesCoveredBy(Building station) =>
-        _buildings.Where(b => b.Type == BuildingType.House && (b.PoliceBy == station || b.FireBy == station)).ToHashSet();
+        _buildings.Where(b => b.Type == BuildingType.House && (b.PoliceBy == station || b.FireBy == station || b.HealthBy == station)).ToHashSet();
 
     /// <summary>Distance (by road) to the station that covers this building best, or Unreached.</summary>
     private int BestRoadDistance(Building b, int[,] dist, int[,] reach)
@@ -1100,12 +1130,13 @@ public sealed class City
         _ => null
     };
 
-    public static int HouseIncome(Building b)
+    public int HouseIncome(Building b)
     {
-        if (b.Type != BuildingType.House || !b.Operational) return 0;
+        if (b.Type != BuildingType.House || !b.Operational || IsSick(b)) return 0;
         double income = b.Residents * TaxPerResident;
         if (!b.PoliceCovered) income *= 0.75; // crime scares tax payers away
         if (!b.FireCovered) income *= 0.9;
+        if (!b.HealthCovered) income *= 0.85; // sick residents work (and pay) less
         return (int)Math.Round(income);
     }
 
@@ -1147,6 +1178,46 @@ public sealed class City
                 Cash(FinanceCategory.Robberies, -loss);
                 RaiseMessage($"🚨 Robbery at ({house.X},{house.Y}): -${loss:N0}. Build a police station nearby.");
             }
+        }
+
+        SpreadDisease();
+    }
+
+    /// <summary>
+    /// New outbreaks in houses without hospital coverage, then each sick house may infect
+    /// uncovered houses nearby. Houses covered by a hospital never get sick.
+    /// </summary>
+    private void SpreadDisease()
+    {
+        if (FireGraceActive) return; // same grace period as fires for new cities
+
+        bool CanCatch(Building h) => h.Type == BuildingType.House && h.Level > 0 && h.Operational &&
+                                     !h.HealthCovered && !IsSick(h);
+
+        var sick = _buildings.Where(b => b.Type == BuildingType.House && IsSick(b)).ToList();
+        var infected = new List<Building>();
+        foreach (var source in sick)
+        {
+            foreach (var h in _buildings.Where(CanCatch))
+            {
+                if (infected.Contains(h) || Math.Max(Math.Abs(h.X - source.X), Math.Abs(h.Y - source.Y)) > DiseaseSpreadTiles) continue;
+                if (_rng.NextDouble() < DiseaseSpreadChance) infected.Add(h);
+            }
+        }
+
+        foreach (var h in infected)
+        {
+            h.SickUntil = Time + SickDays;
+            RaiseMessage($"🦠 The disease spread to the house at ({h.X},{h.Y}): no taxes from it until it recovers.");
+        }
+
+        foreach (var h in _buildings.Where(CanCatch).ToList())
+        {
+            if (_rng.NextDouble() >= DiseaseChancePerDay) continue;
+            h.SickUntil = Time + SickDays;
+            var text = $"🦠 Disease! The residents at ({h.X},{h.Y}) fell sick: no taxes and no upgrades for {SickDays:0} days.";
+            RaiseMessage(text + " A hospital nearby cures it and stops it from spreading!");
+            Alert?.Invoke(text, h.X, h.Y);
         }
     }
 
@@ -1407,6 +1478,13 @@ public sealed class City
             cooldownEnded = true;
         }
 
+        // Sick houses that recover now.
+        foreach (var h in _buildings.Where(b => b.SickUntil > before && b.SickUntil <= Time))
+        {
+            RaiseMessage($"🩺 The residents at ({h.X},{h.Y}) recovered from the disease.");
+            cooldownEnded = true;
+        }
+
         // Newly asked-for requests that arrive now.
         foreach (var h in _buildings.Where(b => b.RequestReadyTime > before && b.RequestReadyTime <= Time))
         {
@@ -1607,6 +1685,7 @@ public sealed class City
             Level = b.Level,
             NextUpgradeTime = b.NextUpgradeTime,
             RequestReadyTime = b.RequestReadyTime,
+            SickUntil = b.SickUntil,
             UpgradeRequest = b.UpgradeRequest.Count == 0 ? null
                 : b.UpgradeRequest.ToDictionary(r => r.Item.Code, r => r.Quantity),
             ClearTime = b.ClearTime,
@@ -1662,6 +1741,7 @@ public sealed class City
             b.Level = Math.Clamp(sb.Level, b.Type == BuildingType.House ? 0 : 1, b.MaxLevel);
             b.NextUpgradeTime = sb.NextUpgradeTime;
             b.RequestReadyTime = sb.RequestReadyTime;
+            b.SickUntil = sb.SickUntil;
             if (b.Type == BuildingType.House)
             {
                 foreach (var (code, qty) in sb.UpgradeRequest ?? new Dictionary<string, int>())
@@ -1711,6 +1791,7 @@ public sealed class City
                 b.Connected ? "Connected to the highway." : "⚠ NOT connected to the highway!");
             if (PoliceDistance[b.X, b.Y] != Unreached) sb.AppendLine($"Police: {PoliceDistance[b.X, b.Y]} tiles from station");
             if (FireDistance[b.X, b.Y] != Unreached) sb.AppendLine($"Fire: {FireDistance[b.X, b.Y]} tiles from station");
+            if (HealthDistance[b.X, b.Y] != Unreached) sb.AppendLine($"Health: {HealthDistance[b.X, b.Y]} tiles from hospital");
             sb.AppendLine($"Upkeep: ${b.Upkeep}/day");
             return sb.ToString();
         }
@@ -1805,7 +1886,15 @@ public sealed class City
                 : b.PoliceOverloaded ? "Police: ✘ stations nearby are full (-25% tax)" : "Police: ✘ not covered (-25% tax)");
             sb.AppendLine(b.FireCovered ? $"Fire: ✔ ({b.FireDistance} road tiles)"
                 : b.FireOverloaded ? "Fire: ✘ stations nearby are full (-10% tax)" : "Fire: ✘ not covered (-10% tax)");
-            sb.AppendLine($"Uses {HouseLevels.ServiceLoad(b.Level)} of a station's capacity");
+            sb.AppendLine(b.HealthCovered ? $"Health: ✔ ({b.HealthDistance} road tiles)"
+                : b.HealthOverloaded ? "Health: ✘ hospitals nearby are full (-15% tax)" : "Health: ✘ not covered (-15% tax)");
+            sb.AppendLine($"Uses {HouseLevels.ServiceLoad(b.Level)} of a station's / hospital's capacity");
+            if (IsSick(b))
+                sb.AppendLine($"  🤒 Residents are sick: no taxes, no upgrades · recover in {FormatDuration(SickLeft(b))}");
+            else if (!b.HealthCovered && b.Level > 0)
+                sb.AppendLine(FireGraceActive
+                    ? $"  🦠 No disease until day {FireGraceDays + 1} (new city)"
+                    : $"  🦠 {DiseaseChancePerDay:P0} chance of disease per day, and it spreads from sick houses nearby");
             if (!b.FireCovered)
                 sb.AppendLine(FireGraceActive
                     ? $"  🔥 No fires until day {FireGraceDays + 1} (new city)"
@@ -1831,6 +1920,7 @@ public sealed class City
                     : "  Items: see the list below");
                 if (HouseLevels.CooldownDays[n] > 0)
                     sb.AppendLine($"  Then waits {HouseLevels.CooldownDays[n]} day(s) before the next upgrade");
+                if (n >= HouseLevels.HealthRequiredFrom) sb.AppendLine("  Requires hospital coverage");
                 if (n >= HouseLevels.PoliceRequiredFrom) sb.AppendLine("  Requires police coverage");
                 if (n >= HouseLevels.FireRequiredFrom) sb.AppendLine("  Requires fire coverage");
             }

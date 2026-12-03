@@ -561,7 +561,8 @@ public partial class MainWindowViewModel : ViewModelBase
                 Build(BuildingType.WaterPump)),
             new("🚓 Services",
                 Build(BuildingType.PoliceStation),
-                Build(BuildingType.FireStation)),
+                Build(BuildingType.FireStation),
+                Build(BuildingType.Hospital)),
         };
         Tools = ToolCategories.SelectMany(c => c.Tools).ToList();
         foreach (var tool in Tools)
@@ -741,13 +742,15 @@ public partial class MainWindowViewModel : ViewModelBase
     {
         BuildingType.PoliceStation => OverlayMode.Police,
         BuildingType.FireStation => OverlayMode.Fire,
+        BuildingType.Hospital => OverlayMode.Health,
         BuildingType.PowerPlant or BuildingType.WaterPump => OverlayMode.Utilities,
         _ when StationFocus?.Station.Type == BuildingType.PoliceStation => OverlayMode.Police,
         _ when StationFocus?.Station.Type == BuildingType.FireStation => OverlayMode.Fire,
+        _ when StationFocus?.Station.Type == BuildingType.Hospital => OverlayMode.Health,
         _ => (OverlayMode)OverlayIndex
     };
 
-    /// <summary>Coverage of the selected police / fire station, highlighted on the map.</summary>
+    /// <summary>Coverage of the selected police / fire station or hospital, highlighted on the map.</summary>
     public StationFocus? StationFocus { get; private set; }
 
     partial void OnSelectedToolChanged(ToolItem value)
@@ -1264,7 +1267,7 @@ public partial class MainWindowViewModel : ViewModelBase
             : City.RequestWaitLeft(b) > 0 ? $"📝 New request in {City.FormatDuration(City.RequestWaitLeft(b))}"
             : $"🔄 New request (${City.RerollCost(b):N0})";
         IsUpgradableSelected = b?.IsUpgradable == true;
-        if (b is { Type: BuildingType.PoliceStation or BuildingType.FireStation })
+        if (b is { Type: BuildingType.PoliceStation or BuildingType.FireStation or BuildingType.Hospital })
         {
             var coverage = City.CoverageOf(b);
             StationFocus = new StationFocus(b, coverage, City.HousesCoveredBy(b));
@@ -1603,6 +1606,7 @@ public static class BuildingColors
         BuildingType.WaterPump => Color.FromRgb(60, 150, 230),
         BuildingType.PoliceStation => Color.FromRgb(50, 80, 200),
         BuildingType.FireStation => Color.FromRgb(210, 50, 40),
+        BuildingType.Hospital => Color.FromRgb(40, 170, 150),
         _ => Colors.Gray
     };
 }

@@ -7,9 +7,9 @@ You lay out roads from the highway, place empty house lots and grow them into to
 ## Features
 
 - **Road-based city grid** (48 × 36). Every building must connect by road to the highway. Roads are planned automatically between two clicked tiles, routing around buildings.
-- **Houses with 5 levels**: Shack, Cottage, Townhouse, Apartment and Tower. Each upgrade costs money plus a random request of items, and has a cooldown. Higher levels need police and fire coverage.
+- **Houses with 5 levels**: Shack, Cottage, Townhouse, Apartment and Tower. Each upgrade costs money plus a random request of items, and has a cooldown. Higher levels need hospital, police and fire coverage.
 - **Utilities**: power plants and water pumps. They cost a base upkeep plus a price per unit the city actually uses.
-- **Services by road distance**: police and fire stations protect residents up to a range and a capacity. You can upgrade them to Improved, Advanced or Elite.
+- **Services by road distance**: police stations, fire stations and hospitals protect residents up to a range and a capacity. You can upgrade them to Improved, Advanced or Elite.
 - **Fires**: unprotected houses can catch fire and leave ruins. You can rebuild the ruins, bulldoze them or wait for them to be cleared.
 - **10 factory types** that unlock as the city levels up (from Materials and Construction Supplies at level 1 up to Home Appliances at level 29). Each factory has a production queue that you can expand, and it produces either in parallel or in sequence.
 - **Warehouse** that stores products and gains capacity when upgraded with special items.

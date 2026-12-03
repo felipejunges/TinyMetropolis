@@ -32,6 +32,9 @@ public sealed class Building
     /// <summary>Game time (days) until which flames are shown on this construction.</summary>
     public double BurningUntil { get; set; }
 
+    /// <summary>Houses: game time (days) until which the residents are sick (no taxes, no upgrades).</summary>
+    public double SickUntil { get; set; }
+
     /// <summary>Ruins only: game time (days) when they are cleared automatically.</summary>
     public double ClearTime { get; set; }
 
@@ -55,16 +58,20 @@ public sealed class Building
     public bool Watered { get; set; }
     public int PoliceDistance { get; set; } = City.Unreached;
     public int FireDistance { get; set; } = City.Unreached;
+    public int HealthDistance { get; set; } = City.Unreached;
     public bool PoliceCovered { get; set; }
     public bool FireCovered { get; set; }
+    public bool HealthCovered { get; set; }
 
     /// <summary>Houses: within reach of a station, but every station that reaches it is full.</summary>
     public bool PoliceOverloaded { get; set; }
     public bool FireOverloaded { get; set; }
+    public bool HealthOverloaded { get; set; }
 
     /// <summary>Houses: the station protecting it (null = none).</summary>
     public Building? PoliceBy { get; set; }
     public Building? FireBy { get; set; }
+    public Building? HealthBy { get; set; }
 
     /// <summary>Stations: residents protected right now (out of <see cref="ServiceCapacity"/>).</summary>
     public int ServiceLoad { get; set; }

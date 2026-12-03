@@ -25,7 +25,8 @@ public enum BuildingType
     WaterPump,
     Ruin,
     PoliceStation,
-    FireStation
+    FireStation,
+    Hospital
 }
 
 /// <summary>Static data describing a kind of construction.</summary>
@@ -75,6 +76,8 @@ public static class Defs
             "Protects up to 600 residents in houses up to 8 road tiles away (nearest first)."),
         [BuildingType.FireStation] = new(BuildingType.FireStation, "Fire Station", 2, 2, 2000, 25, 5, 4, 0, 0, 7,
             "Protects up to 600 residents in houses up to 7 road tiles away (nearest first)."),
+        [BuildingType.Hospital] = new(BuildingType.Hospital, "Hospital", 2, 2, 2500, 30, 6, 4, 0, 0, 8,
+            "Treats up to 600 residents in houses up to 8 road tiles away (nearest first)."),
     };
 
     public static BuildingDef Get(BuildingType type) => All[type];
@@ -83,6 +86,9 @@ public static class Defs
 public static class HouseLevels
 {
     public const int MaxLevel = 5;
+
+    /// <summary>House level from which hospital coverage is required to upgrade.</summary>
+    public const int HealthRequiredFrom = 3;
 
     /// <summary>House level from which police coverage is required to upgrade.</summary>
     public const int PoliceRequiredFrom = 4;
@@ -114,7 +120,7 @@ public static class HouseLevels
     public static int PowerUse(int level) => level == 0 ? 0 : 1 + level * 2;
     public static int WaterUse(int level) => level * 2;
 
-    /// <summary>How much of a police / fire station's capacity a house uses (its residents).</summary>
+    /// <summary>How much of a police / fire station's or hospital's capacity a house uses (its residents).</summary>
     public static int ServiceLoad(int level) => Residents[Math.Clamp(level, 0, MaxLevel)];
 }
 
@@ -138,7 +144,7 @@ public static class UtilityCosts
     public const double PerKlUsed = 0.25;
 }
 
-/// <summary>Upgrades of police / fire stations, power plants and water pumps.</summary>
+/// <summary>Upgrades of police / fire stations, hospitals, power plants and water pumps.</summary>
 public static class FacilityLevels
 {
     public const int MaxLevel = 4;
@@ -150,14 +156,14 @@ public static class FacilityLevels
     private static readonly double[] UpkeepMult = { 0, 1, 1.4, 1.9, 2.6 };
     private static readonly int[] PowerUseBonus = { 0, 0, 1, 2, 3 };
 
-    /// <summary>Police / fire stations: how many residents one station can protect.</summary>
+    /// <summary>Police / fire stations and hospitals: how many residents one can protect.</summary>
     private static readonly int[] Capacity = { 0, 600, 1200, 2000, 3200 };
 
     /// <summary>Price to reach a level, as a multiple of the build price.</summary>
     private static readonly double[] CostMult = { 0, 0, 1.0, 2.0, 3.5 };
 
     public static bool IsUpgradable(BuildingType t) =>
-        t is BuildingType.PoliceStation or BuildingType.FireStation or BuildingType.PowerPlant or BuildingType.WaterPump;
+        t is BuildingType.PoliceStation or BuildingType.FireStation or BuildingType.Hospital or BuildingType.PowerPlant or BuildingType.WaterPump;
 
     private static int L(int level) => Math.Clamp(level, 1, MaxLevel);
 

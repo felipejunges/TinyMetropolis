@@ -12,9 +12,10 @@ City-building game in Avalonia (.NET 10, CommunityToolkit.Mvvm), ported from the
 - Item images live in `Assets/Images/Items/{Code}.png` and are loaded (cached) by `ViewModels/ItemImages.cs`. A new item needs an image named exactly after its code.
 
 ## Simulation
-- After changing buildings or levels, call `City.Recompute()`: it refreshes road connectivity, power/water and police/fire coverage. The UI reads only these computed values.
-- Police/fire coverage is capacity-based: each house uses station capacity equal to its residents (`HouseLevels.ServiceLoad`); stations serve houses ring by ring, nearest first, by road distance. When a ring doesn't fit, the station is full and its reach shrinks (`EffectiveRange`). Logic: `City.AssignService`; tuning: `FacilityLevels.Capacity`. House coverage flags (`PoliceCovered`, `PoliceBy`, `PoliceOverloaded`, …) come from this assignment, not from road distance alone.
+- After changing buildings or levels, call `City.Recompute()`: it refreshes road connectivity, power/water and police/fire/hospital coverage. The UI reads only these computed values.
+- Police/fire/hospital coverage is capacity-based (hospital = `BuildingType.Hospital`, `Health*` flags, `OverlayMode.Health`): each house uses station capacity equal to its residents (`HouseLevels.ServiceLoad`); stations serve houses ring by ring, nearest first, by road distance. When a ring doesn't fit, the station is full and its reach shrinks (`EffectiveRange`). Logic: `City.AssignService`; tuning: `FacilityLevels.Capacity`. House coverage flags (`PoliceCovered`, `PoliceBy`, `PoliceOverloaded`, …) come from this assignment, not from road distance alone.
 
+- Disease (`City.SpreadDisease`, daily, skipped offline): houses without hospital coverage may fall sick (`Building.SickUntil`: no taxes, no upgrades) and infect uncovered houses nearby; hospital coverage cures at once (in `Recompute`).
 - Auto-build (`City.RunAutoBuild`, "🤖 Auto-build" screen): per-material stock targets (`City.AutoBuildItems` = `Materials.All`); to make = target − warehouse − factory queues (ready items count). Runs every tick when enabled, including offline catch-up, so keep it cheap. Targets are saved (`SaveData.AutoBuildTargets`).
 
 ## UI layout

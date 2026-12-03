@@ -160,7 +160,7 @@ public sealed class CityView : Control
         var city = _vm.City;
         var overlay = _vm.EffectiveOverlay;
         var focus = _vm.StationFocus;
-        if (focus != null && overlay != (focus.Station.Type == BuildingType.PoliceStation ? OverlayMode.Police : OverlayMode.Fire))
+        if (focus != null && overlay != OverlayOf(focus.Station.Type))
             focus = null; // another overlay was forced by the active tool
 
         // Only the part of the (big) map inside the window is drawn.
@@ -217,35 +217,30 @@ public sealed class CityView : Control
         ctx.FillRectangle(b.IsHighway ? HighwayBrush : b.Connected ? RoadBrush : RoadDisconnected, r);
 
         // Selected station: bright where it reaches (distance from it), faint where only others reach.
-        if (focus != null)
+        if (focus != null && Service(city, overlay) is { } fs)
         {
-            var police = overlay == OverlayMode.Police;
             if (focus.Coverage.TryGetValue((b.X, b.Y), out var d))
             {
                 var range = Math.Max(1, focus.Station.ServiceRange);
                 var alpha = (byte)(120 + 120 * (1 - d / (double)(range + 1)));
-                var c = police ? Color.FromArgb(alpha, 60, 120, 255) : Color.FromArgb(alpha, 255, 110, 40);
-                ctx.FillRectangle(new SolidColorBrush(c), r);
+                ctx.FillRectangle(new SolidColorBrush(Color.FromArgb(alpha, fs.Tint.R, fs.Tint.G, fs.Tint.B)), r);
                 if (r.Width > 20) DrawText(ctx, d.ToString(), r.Center, 9, Brushes.White);
             }
-            else if ((police ? city.PoliceDistance : city.FireDistance)[b.X, b.Y] != City.Unreached)
+            else if (fs.Dist[b.X, b.Y] != City.Unreached)
             {
-                ctx.FillRectangle(police ? OtherPoliceTint : OtherFireTint, r);
+                ctx.FillRectangle(new SolidColorBrush(Color.FromArgb(55, fs.Tint.R, fs.Tint.G, fs.Tint.B)), r);
             }
         }
         // Overlay: tint by road distance from the nearest station.
-        else if (overlay is OverlayMode.Police or OverlayMode.Fire)
+        else if (Service(city, overlay) is { } s)
         {
-            var police = overlay == OverlayMode.Police;
-            var dist = police ? city.PoliceDistance : city.FireDistance;
-            var reach = police ? city.PoliceReach : city.FireReach;
-            var range = city.MaxServiceRange(police ? BuildingType.PoliceStation : BuildingType.FireStation);
-            var d = dist[b.X, b.Y];
+            var range = city.MaxServiceRange(s.Station);
+            var d = s.Dist[b.X, b.Y];
             if (d != City.Unreached)
             {
                 // Stronger tint where more coverage is left.
-                var alpha = (byte)(90 + 140 * ((reach[b.X, b.Y] + 1) / (double)(range + 1)));
-                var c = overlay == OverlayMode.Police ? Color.FromArgb(alpha, 60, 120, 255) : Color.FromArgb(alpha, 255, 110, 40);
+                var alpha = (byte)(90 + 140 * ((s.Reach[b.X, b.Y] + 1) / (double)(range + 1)));
+                var c = Color.FromArgb(alpha, s.Tint.R, s.Tint.G, s.Tint.B);
                 ctx.FillRectangle(new SolidColorBrush(c), r);
                 if (r.Width > 20) DrawText(ctx, d.ToString(), r.Center, 9, Brushes.White);
             }
@@ -372,8 +367,35 @@ public sealed class CityView : Control
         }
     }
 
-    private static readonly IBrush OtherPoliceTint = new SolidColorBrush(Color.FromArgb(55, 60, 120, 255));
-    private static readonly IBrush OtherFireTint = new SolidColorBrush(Color.FromArgb(55, 255, 110, 40));
+    /// <summary>The coverage overlay that belongs to a station type.</summary>
+    private static OverlayMode OverlayOf(BuildingType station) => station switch
+    {
+        BuildingType.PoliceStation => OverlayMode.Police,
+        BuildingType.FireStation => OverlayMode.Fire,
+        BuildingType.Hospital => OverlayMode.Health,
+        _ => OverlayMode.None
+    };
+
+    /// <summary>Coverage grids, station type and tint of a service overlay (null for other overlays).</summary>
+    private static (int[,] Dist, int[,] Reach, BuildingType Station, Color Tint)? Service(City city, OverlayMode overlay) => overlay switch
+    {
+        OverlayMode.Police => (city.PoliceDistance, city.PoliceReach, BuildingType.PoliceStation, Color.FromRgb(60, 120, 255)),
+        OverlayMode.Fire => (city.FireDistance, city.FireReach, BuildingType.FireStation, Color.FromRgb(255, 110, 40)),
+        OverlayMode.Health => (city.HealthDistance, city.HealthReach, BuildingType.Hospital, Color.FromRgb(40, 200, 160)),
+        _ => null
+    };
+
+    private static void DrawHospital(DrawingContext ctx, Rect r)
+    {
+        ctx.DrawRectangle(new SolidColorBrush(Color.FromRgb(235, 240, 240)), OutlinePen, r);
+        ctx.FillRectangle(new SolidColorBrush(Color.FromRgb(40, 170, 150)), new Rect(r.X, r.Y + 6, r.Width, 4));
+        // Red cross
+        var c = r.Center;
+        var red = new SolidColorBrush(Color.FromRgb(220, 40, 40));
+        ctx.FillRectangle(red, new Rect(c.X - 3, c.Y - 10, 6, 18));
+        ctx.FillRectangle(red, new Rect(c.X - 9, c.Y - 4, 18, 6));
+        ctx.FillRectangle(WindowDark, new Rect(c.X - 7, r.Bottom - 8, 14, 8));
+    }
     private static readonly IPen OtherStationPen = new Pen(Brushes.Gold, 3);
 
     private static void DrawBuilding(DrawingContext ctx, City city, Building b, OverlayMode overlay, StationFocus? focus)
@@ -393,10 +415,15 @@ public sealed class CityView : Control
             case BuildingType.FireStation:
                 DrawService(ctx, r, Color.FromRgb(200, 45, 35), "FIRE");
                 break;
+            case BuildingType.Hospital: DrawHospital(ctx, r); break;
         }
 
         if (!b.Operational)
             ctx.FillRectangle(Shade, r);
+
+        // Sick residents: sickly green tint (the 🤒 badge is drawn with the problem badges).
+        if (b.Type == BuildingType.House && city.IsSick(b))
+            ctx.FillRectangle(SickTint, r);
 
         // Upgraded facilities show one gold star per upgrade.
         if (FacilityLevels.IsUpgradable(b.Type) && b.Level > 1)
@@ -456,9 +483,14 @@ public sealed class CityView : Control
         // Overlays
         if (overlay == OverlayMode.Utilities && (b.PowerUse > 0 || b.WaterUse > 0))
             ctx.DrawRectangle(null, b.Operational ? CoveredPen : UncoveredPen, r);
-        if (b.Type == BuildingType.House && overlay is OverlayMode.Police or OverlayMode.Fire)
+        if (b.Type == BuildingType.House && overlay is OverlayMode.Police or OverlayMode.Fire or OverlayMode.Health)
         {
-            var covered = overlay == OverlayMode.Police ? b.PoliceCovered : b.FireCovered;
+            var covered = overlay switch
+            {
+                OverlayMode.Police => b.PoliceCovered,
+                OverlayMode.Fire => b.FireCovered,
+                _ => b.HealthCovered
+            };
             // With a station selected: green = protected by it, gold = only by other stations, red = not protected.
             var pen = focus == null ? (covered ? CoveredPen : UncoveredPen)
                 : focus.Houses.Contains(b) ? CoveredPen
@@ -486,7 +518,12 @@ public sealed class CityView : Control
             if (b.PowerUse > 0 && !b.Powered) Badge("⚡", Brushes.Gold);
             if (b.WaterUse > 0 && !b.Watered) Badge("W", Brushes.DeepSkyBlue);
         }
+
+        if (b.Type == BuildingType.House && city.IsSick(b)) Badge("🤒", SickBadge);
     }
+
+    private static readonly IBrush SickTint = new SolidColorBrush(Color.FromArgb(80, 120, 220, 60));
+    private static readonly IBrush SickBadge = new SolidColorBrush(Color.FromRgb(150, 230, 90));
 
     private static readonly IBrush UpgradeReady = new SolidColorBrush(Color.FromRgb(40, 200, 70));
     private static readonly IBrush UpgradeBlocked = new SolidColorBrush(Color.FromRgb(235, 170, 40));

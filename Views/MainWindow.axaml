@@ -134,9 +134,10 @@
                         <ComboBoxItem Content="Electricity &amp; water"/>
                         <ComboBoxItem Content="Police coverage"/>
                         <ComboBoxItem Content="Fire coverage"/>
+                        <ComboBoxItem Content="Hospital coverage"/>
                     </ComboBox>
                     <TextBlock Classes="label" TextWrapping="Wrap" Margin="0,6,0,0"
-                               Text="Roads: click the first tile, then the last one. Drag to bulldoze. Drag with the right button to move the map; a right-click or Esc cancels. Select an intersection to set stop signs or traffic lights. Police and fire protect houses by ROAD distance."/>
+                               Text="Roads: click the first tile, then the last one. Drag to bulldoze. Drag with the right button to move the map; a right-click or Esc cancels. Select an intersection to set stop signs or traffic lights. Police, fire and hospitals protect houses by ROAD distance."/>
                 </StackPanel>
                 <TextBlock DockPanel.Dock="Top" Classes="label" Text="BUILD" Margin="2,0,0,4"/>
                 <ScrollViewer>
