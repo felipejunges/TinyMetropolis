@@ -454,25 +454,31 @@ public sealed class CityView : Control
             }
         }
 
-        // Upgrade cooldown: blue bar that fills up until the house can evolve again.
+        // Upgrade cooldown: just an hourglass until the house can evolve again.
         if (b.Type == BuildingType.House && city.CooldownLeft(b) > 0 && b.Level < HouseLevels.MaxLevel)
+            DrawText(ctx, "⏳", new Point(r.Right - 8, r.Bottom - 8), 10, Brushes.White);
+
+        // Evolution arrow: green = upgrade now, amber = items ready but something else blocks it,
+        // grey = the list of items is ready but the warehouse doesn't have them all yet.
+        if (city.HasUpgradeItems(b))
+            DrawUpgradeBadge(ctx, new Point(r.Left + 8, r.Top + 8), city.CheckUpgrade(b) == null ? UpgradeReady : UpgradeBlocked);
+        else if (city.WaitingForUpgradeItems(b))
+            DrawUpgradeBadge(ctx, new Point(r.Left + 8, r.Top + 8), UpgradeWaiting);
+
+        // Warehouse fill: green, amber from 75%, red from 95% (full = deliveries stop).
+        if (b.Type == BuildingType.Warehouse && b.Operational && city.WarehouseCapacity > 0)
         {
-            var total = Math.Max(0.001, HouseLevels.CooldownDays[b.Level]);
-            var done = 1 - city.CooldownLeft(b) / total;
-            var bar = new Rect(r.X + 2, r.Bottom - 6, r.Width - 4, 5);
-            ctx.FillRectangle(Brushes.Black, bar);
-            ctx.FillRectangle(Brushes.DeepSkyBlue, new Rect(bar.X, bar.Y, bar.Width * Math.Clamp(done, 0, 1), bar.Height));
-            DrawText(ctx, "⏳", new Point(r.Right - 8, r.Bottom - 14), 10, Brushes.White);
+            var fill = Math.Clamp(city.StoredItems / (double)city.WarehouseCapacity, 0, 1);
+            var bar = new Rect(r.X + 3, r.Bottom - 7, r.Width - 6, 5);
+            ctx.FillRectangle(Brushes.Black, bar.Inflate(1));
+            ctx.FillRectangle(fill >= 0.95 ? StockFull : fill >= 0.75 ? StockHigh : StockOk,
+                new Rect(bar.X, bar.Y, bar.Width * fill, bar.Height));
         }
 
-        // Warehouse has every item for the next level: green = upgrade now, amber = something else blocks it.
-        if (city.HasUpgradeItems(b))
-            DrawUpgradeBadge(ctx, new Point(r.Left + 8, r.Top + 8), city.CheckUpgrade(b) == null);
-
-        // The daily order truck waiting at the warehouse.
+        // The daily order truck waiting at the warehouse (above the fill bar).
         if (b.Type == BuildingType.Warehouse && city.OrderTruckParked)
         {
-            var c = new Point(r.Right - 8, r.Bottom - 8);
+            var c = new Point(r.Right - 8, r.Bottom - 18);
             ctx.DrawEllipse(Brushes.Gold, OutlinePen, c, 9, 9);
             DrawText(ctx, "🚚", c, 11, Brushes.Black);
         }
@@ -539,11 +545,15 @@ public sealed class CityView : Control
 
     private static readonly IBrush UpgradeReady = new SolidColorBrush(Color.FromRgb(40, 200, 70));
     private static readonly IBrush UpgradeBlocked = new SolidColorBrush(Color.FromRgb(235, 170, 40));
+    private static readonly IBrush StockOk = new SolidColorBrush(Color.FromRgb(70, 200, 90));
+    private static readonly IBrush StockHigh = new SolidColorBrush(Color.FromRgb(235, 170, 40));
+    private static readonly IBrush StockFull = new SolidColorBrush(Color.FromRgb(255, 77, 61));
+    private static readonly IBrush UpgradeWaiting = new SolidColorBrush(Color.FromRgb(120, 130, 145));
 
-    private static void DrawUpgradeBadge(DrawingContext ctx, Point c, bool canUpgradeNow)
+    private static void DrawUpgradeBadge(DrawingContext ctx, Point c, IBrush fill)
     {
         ctx.DrawEllipse(new SolidColorBrush(Color.FromArgb(90, 0, 0, 0)), null, new Point(c.X + 1, c.Y + 1.5), 8.5, 8.5);
-        ctx.DrawEllipse(canUpgradeNow ? UpgradeReady : UpgradeBlocked, new Pen(Brushes.White, 1.5), c, 8, 8);
+        ctx.DrawEllipse(fill, new Pen(Brushes.White, 1.5), c, 8, 8);
 
         var arrow = new StreamGeometry();
         using (var g = arrow.Open())

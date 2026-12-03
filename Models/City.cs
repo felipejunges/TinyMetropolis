@@ -687,6 +687,11 @@ public sealed partial class City
         b.Type == BuildingType.House && b.Level < HouseLevels.MaxLevel && CooldownLeft(b) <= 0 &&
         RequestWaitLeft(b) <= 0 && HasItems(b.UpgradeRequest);
 
+    /// <summary>The house's list of items for the next level is ready (no cooldown), but the warehouse lacks some.</summary>
+    public bool WaitingForUpgradeItems(Building b) =>
+        b.Type == BuildingType.House && b.Level < HouseLevels.MaxLevel && CooldownLeft(b) <= 0 &&
+        RequestWaitLeft(b) <= 0 && b.UpgradeRequest.Count > 0 && !HasItems(b.UpgradeRequest);
+
     public string? CheckRebuild(Building ruin)
     {
         if (ruin.Type != BuildingType.Ruin) return "Only ruins can be rebuilt";
