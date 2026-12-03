@@ -123,6 +123,13 @@ public static class HouseLevels
     public static string ItemsText(IEnumerable<(IItem Item, int Quantity)> items) =>
         string.Join(", ", items.Select(i => $"{i.Quantity} {i.Item.Name}"));
 
+    /// <summary>Chance that residents give a special item when their house reaches a level.</summary>
+    public static readonly double[] SpecialItemChance = { 0, 0.01, 0.05, 0.10, 0.25, 0.50 };
+
+    /// <summary>"1% at Lv 1, 5% at Lv 2, …" for help texts.</summary>
+    public static string SpecialItemChanceText =>
+        string.Join(", ", Enumerable.Range(1, MaxLevel).Select(l => $"{SpecialItemChance[l]:P0} at Lv {l}"));
+
     /// <summary>Game days a house must wait after reaching a level before it can upgrade again.</summary>
     public static readonly int[] CooldownDays = { 0, 20, 40, 60, 100, 0 };
 

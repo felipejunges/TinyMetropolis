@@ -253,8 +253,8 @@ public sealed class City
     /// <summary>December 25: the city got a special item as a gift. Not raised offline (see the report).</summary>
     public event Action<IItem>? ChristmasGift;
 
-    /// <summary>A special item was found while delivering (special, delivered item). Not raised offline.</summary>
-    public event Action<IItem, IItem>? SpecialFound;
+    /// <summary>Residents gave a special item when their house evolved (special, the house).</summary>
+    public event Action<IItem, Building>? SpecialFound;
 
     /// <summary>Important event at a map position (e.g. a fire), shown as a pop-up.</summary>
     public event Action<string, int, int>? Alert;
@@ -735,6 +735,17 @@ public sealed class City
         Take(b.UpgradeRequest);
         ResetUpgradeRequest(b); // empty until residents settle in (Tick picks it then)
         AddXp(25L * b.Level);
+
+        // Each new level may earn a special item (the higher the level, the likelier). It is a reward,
+        // so it is stored even when the warehouses are full (that only pauses deliveries).
+        if (_rng.NextDouble() < HouseLevels.SpecialItemChance[b.Level])
+        {
+            var special = Specials.All[_rng.Next(Specials.All.Length)];
+            Inventory[special.Code] = Count(special) + 1;
+            RaiseMessage($"🎁 The happy residents at ({b.X},{b.Y}) gave the city a {special.Name}! Use it to upgrade warehouses.");
+            SpecialFound?.Invoke(special, b);
+        }
+
         Recompute();
         return true;
     }
@@ -1646,12 +1657,10 @@ public sealed class City
         return null;
     }
 
-    /// <summary>Chance of finding a special item when delivering one item (grows with its value).</summary>
-    public static double SpecialDropChance(IItem item) => Math.Min(0.25, 0.02 + item.Value / 4000.0);
 
     /// <summary>
     /// Moves ready items into the warehouses, freeing their queue slots (only <paramref name="only"/>
-    /// when given). Delivering earns XP and may turn up a special item. Returns the amount sent.
+    /// when given). Delivering earns XP. Returns the amount sent.
     /// </summary>
     public int SendToWarehouse(Building building, out string? error, ProductionSlot? only = null)
     {
@@ -1668,17 +1677,6 @@ public sealed class City
             factory.Remove(slot);
             xp += slot.Item.Xp();
             sent++;
-
-            if (_rng.NextDouble() < SpecialDropChance(slot.Item))
-            {
-                var special = Specials.All[_rng.Next(Specials.All.Length)];
-                if (StoredItems < WarehouseCapacity)
-                {
-                    Inventory[special.Code]++;
-                    RaiseMessage($"🎁 Found a {special.Name} while delivering {slot.Item.Name}! Use it to upgrade warehouses.");
-                    if (_offline == null) SpecialFound?.Invoke(special, slot.Item);
-                }
-            }
         }
 
         if (factory.ReadyCount > 0 && only == null) error = "Warehouses are full";
@@ -1995,7 +1993,7 @@ public sealed class City
                 sb.AppendLine($"Next: Lv {n} → {WarehouseLevels.Capacity(n)} items");
                 sb.AppendLine($"  Cost: ${WarehouseLevels.UpgradeCost(n):N0}");
                 sb.AppendLine("  Items: see the list below");
-                sb.AppendLine("  Special items are found when delivering products.");
+                sb.AppendLine($"  Special items come from house evolutions: {HouseLevels.SpecialItemChanceText}.");
             }
             else sb.AppendLine("⭐ Maximum level reached.");
         }
@@ -2048,6 +2046,7 @@ public sealed class City
                     : RequestWaitLeft(b) > 0 ? "  Items: revealed when the new request arrives"
                     : b.UpgradeRequest.Count == 0 ? "  Items: none"
                     : "  Items: see the list below");
+                sb.AppendLine($"  🎁 {HouseLevels.SpecialItemChance[n]:P0} chance of a special item");
                 if (HouseLevels.CooldownDays[n] > 0)
                     sb.AppendLine($"  Then waits {HouseLevels.CooldownDays[n]} day(s) before the next upgrade");
                 if (n >= HouseLevels.HealthRequiredFrom) sb.AppendLine("  Requires hospital coverage");

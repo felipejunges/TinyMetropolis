@@ -283,7 +283,7 @@ public sealed class StockViewModel
         Count = count;
         var factory = FactoryCatalog.All.FirstOrDefault(f => f.CanMake(item));
         Info = item is SpecialItem
-            ? "Special · found when delivering products · upgrades warehouses"
+            ? $"Special · given when a house evolves ({HouseLevels.SpecialItemChanceText}) · upgrades warehouses"
             : $"{item.Group} · made at {factory?.Name} · {item.RequirementsText()}";
         SellText = $"Sell ${item.Value:N0}";
         CanSell = count > 0;
@@ -661,19 +661,19 @@ public partial class MainWindowViewModel : ViewModelBase
         ToastBorder = SuccessBorder;
     }
 
-    /// <summary>Specials announced by the pop-up on screen now (several can drop in one "send all").</summary>
+    /// <summary>Specials announced by the pop-up on screen now (several houses can evolve in a row).</summary>
     private readonly List<string> _toastSpecials = new();
 
-    /// <summary>Good news: a special item turned up in a delivery. Clicking opens the warehouse tab.</summary>
-    private void OnSpecialFound(IItem special, IItem delivered)
+    /// <summary>Good news: residents gave a special item when their house evolved. Clicking opens the warehouse tab.</summary>
+    private void OnSpecialFound(IItem special, Building house)
     {
-        // Keep adding to the pop-up while it still shows specials (one "send all" can find several).
+        // Keep adding to the pop-up while it still shows specials.
         var names = IsToastVisible && _toastOpensWarehouse ? new List<string>(_toastSpecials) : new List<string>();
         names.Add(special.Name);
 
         OnAlert(names.Count == 1
-            ? $"🎁 You found a special item: {special.Name}! (while delivering {delivered.Name})"
-            : $"🎁 You found {names.Count} special items: {string.Join(", ", names)}!", -1, -1);
+            ? $"🎁 You got a special item: {special.Name}! (the residents of the evolved {HouseLevels.Names[house.Level]} gave it)"
+            : $"🎁 You got {names.Count} special items: {string.Join(", ", names)}!", -1, -1);
         ToastHint = "Special items upgrade warehouses · click to open the warehouse";
         ToastBackground = SuccessBackground;
         ToastBorder = SuccessBorder;
