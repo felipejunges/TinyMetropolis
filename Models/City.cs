@@ -33,7 +33,7 @@ public sealed partial class City
     /// <summary>Real seconds (at 1x speed) that one game day lasts.</summary>
     public const double SecondsPerDay = 40;
     public const int DaysPerMonth = 30;
-    public const int TaxPerResident = 4;
+    public const int TaxPerResident = 1;
 
     /// <summary>Day of the year (0-based) of December 25: 11 months of 30 days, plus 24.</summary>
     public const int ChristmasDayOfYear = 11 * DaysPerMonth + 24;
@@ -1205,11 +1205,17 @@ public sealed partial class City
         _ => null
     };
 
-    /// <summary>Taxes scale with happiness (see <see cref="Happiness.TaxMultiplier"/>); sick houses pay nothing.</summary>
+    /// <summary>City-wide tax multiplier from the city's size (see <see cref="TaxEfficiency"/>).</summary>
+    public double TaxEfficiencyNow => TaxEfficiency.Multiplier(Population);
+
+    /// <summary>
+    /// Taxes scale with happiness (see <see cref="Happiness.TaxMultiplier"/>) and with the city's size
+    /// (<see cref="TaxEfficiencyNow"/>); sick houses pay nothing.
+    /// </summary>
     public int HouseIncome(Building b)
     {
         if (b.Type != BuildingType.House || !b.Operational || IsSick(b)) return 0;
-        return (int)Math.Round(b.Residents * TaxPerResident * Happiness.TaxMultiplier(HappinessOf(b)));
+        return (int)Math.Round(b.Residents * TaxPerResident * Happiness.TaxMultiplier(HappinessOf(b)) * TaxEfficiencyNow);
     }
 
     /// <summary>What adds to or takes from a house's happiness, with the points of each.</summary>
@@ -1951,11 +1957,11 @@ public sealed partial class City
         if (b.UtilityOutput > 0)
         {
             var unit = b.PowerOutput > 0 ? "MW" : "kL";
-            var rate = b.PowerOutput > 0 ? UtilityCosts.PerMwUsed
-                : b.WaterOutput > 0 ? UtilityCosts.PerKlUsed : UtilityCosts.PerSewageKlUsed;
             sb.AppendLine($"In use: {b.OutputUsed:0.#} of {b.UtilityOutput} {unit}");
-            sb.AppendLine($"Cost: ${b.Upkeep} base + ${rate:0.##}/{unit} used = ${b.DailyCost}/day");
+            sb.AppendLine($"Cost: ${b.Upkeep} base + ${b.UsageRate:0.###}/{unit} used = ${b.DailyCost}/day");
         }
+        else if (b.ServiceCapacity > 0)
+            sb.AppendLine($"Cost: ${b.Upkeep} base + ${b.UsageRate:0.####} × {b.ServiceLoad:N0} residents served = ${b.DailyCost}/day");
         else if (b.Upkeep > 0) sb.AppendLine($"Upkeep: ${b.Upkeep}/day");
 
         if (FacilityLevels.IsUpgradable(b.Type))
@@ -1974,9 +1980,13 @@ public sealed partial class City
                 if (next.ServiceRange > 0) sb.AppendLine($"  Coverage: {b.ServiceRange} → {next.ServiceRange} road tiles");
                 if (next.ServiceCapacity > 0) sb.AppendLine($"  Capacity: {b.ServiceCapacity:N0} → {next.ServiceCapacity:N0} residents");
                 if (next.PowerUse > 0) sb.AppendLine($"  Electricity: {b.PowerUse} → {next.PowerUse} MW");
-                sb.AppendLine(b.UtilityOutput > 0
-                    ? $"  Base upkeep: ${b.Upkeep} → ${next.Upkeep}/day (+ usage)"
-                    : $"  Upkeep: ${b.Upkeep} → ${next.Upkeep}/day");
+                if (b.UtilityOutput > 0 || b.ServiceCapacity > 0)
+                {
+                    var per = b.PowerOutput > 0 ? "MW" : b.UtilityOutput > 0 ? "kL" : "resident";
+                    sb.AppendLine($"  Base upkeep: ${b.Upkeep} → ${next.Upkeep}/day");
+                    sb.AppendLine($"  Usage: ${b.UsageRate:0.####} → ${next.UsageRate:0.####}/{per}");
+                }
+                else sb.AppendLine($"  Upkeep: ${b.Upkeep} → ${next.Upkeep}/day");
             }
         }
 
@@ -2036,6 +2046,8 @@ public sealed partial class City
             sb.AppendLine();
             sb.AppendLine($"Residents: {b.Residents} / {HouseLevels.Residents[b.Level]}");
             sb.AppendLine($"Tax income: ${HouseIncome(b):N0}/day");
+            if (TaxEfficiencyNow < 1)
+                sb.AppendLine($"  🏙 City size ({Population:N0} residents): taxes ×{TaxEfficiencyNow:0.00}");
             if (CooldownLeft(b) > 0 && b.Level < HouseLevels.MaxLevel)
                 sb.AppendLine($"⏳ Next upgrade in {FormatDuration(CooldownLeft(b))}");
             if (RequestWaitLeft(b) > 0 && b.Level < HouseLevels.MaxLevel)

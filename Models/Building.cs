@@ -105,10 +105,19 @@ public sealed class Building
     /// <summary>Utilities: what this building produces (MW, or kL of water / treated sewage).</summary>
     public int UtilityOutput => PowerOutput > 0 ? PowerOutput : WaterOutput > 0 ? WaterOutput : SewageOutput;
 
-    /// <summary>Daily cost of the output used (0 for buildings that don't produce a utility).</summary>
-    public double UsageCost => PowerOutput > 0 ? OutputUsed * UtilityCosts.PerMwUsed
-        : WaterOutput > 0 ? OutputUsed * UtilityCosts.PerKlUsed
-        : SewageOutput > 0 ? OutputUsed * UtilityCosts.PerSewageKlUsed : 0;
+    /// <summary>
+    /// Daily cost of what is used: utilities pay per unit of output used, capacity services
+    /// (police, fire, hospital, school) per resident served; 0 for everything else.
+    /// </summary>
+    public double UsageCost => UtilityOutput > 0 ? OutputUsed * UsageRate
+        : ServiceCapacity > 0 ? ServiceLoad * UsageRate : 0;
+
+    /// <summary>Price per MW / kL / resident served at this building's level (rises with upgrades).</summary>
+    public double UsageRate => FacilityLevels.UsageRate(
+        PowerOutput > 0 ? UtilityCosts.PerMwUsed
+        : WaterOutput > 0 ? UtilityCosts.PerKlUsed
+        : SewageOutput > 0 ? UtilityCosts.PerSewageKlUsed
+        : ServiceCapacity > 0 ? ServiceCosts.PerResidentServed : 0, Level);
 
     /// <summary>Everything this building costs per day: upkeep + usage.</summary>
     public int DailyCost => (int)Math.Round(Upkeep + UsageCost);

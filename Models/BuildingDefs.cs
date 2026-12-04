@@ -77,13 +77,13 @@ public static class Defs
         [BuildingType.Ruin] = new(BuildingType.Ruin, "Burned Ruins", 2, 2, 0, 0, 0, 0, 0, 0, 0,
             "What is left after a fire. Rebuild it, bulldoze it, or wait until it is cleared."),
         [BuildingType.PoliceStation] = new(BuildingType.PoliceStation, "Police Station", 2, 2, 2000, 25, 5, 2, 0, 0, 8,
-            "Protects up to 600 residents in houses up to 8 road tiles away (nearest first)."),
+            $"Protects up to 600 residents in houses up to 8 road tiles away (nearest first). {ServiceCosts.Text}"),
         [BuildingType.FireStation] = new(BuildingType.FireStation, "Fire Station", 2, 2, 2000, 25, 5, 4, 0, 0, 7,
-            "Protects up to 600 residents in houses up to 7 road tiles away (nearest first)."),
+            $"Protects up to 600 residents in houses up to 7 road tiles away (nearest first). {ServiceCosts.Text}"),
         [BuildingType.Hospital] = new(BuildingType.Hospital, "Hospital", 2, 2, 2500, 30, 6, 4, 0, 0, 8,
-            "Treats up to 600 residents in houses up to 8 road tiles away (nearest first)."),
+            $"Treats up to 600 residents in houses up to 8 road tiles away (nearest first). {ServiceCosts.Text}"),
         [BuildingType.School] = new(BuildingType.School, "School", 2, 2, 2200, 20, 4, 2, 0, 0, 8,
-            $"Teaches up to 600 residents in houses up to 8 road tiles away (nearest first): +{Services.Get(ServiceKind.Education).CoveredPoints} happiness."),
+            $"Teaches up to 600 residents in houses up to 8 road tiles away (nearest first): +{Services.Get(ServiceKind.Education).CoveredPoints} happiness. {ServiceCosts.Text}"),
         [BuildingType.SewagePlant] = new(BuildingType.SewagePlant, "Sewage Plant", 2, 2, 2000, 10, 4, 0, 0, 0, 0,
             $"Treats 40 kL of sewage (every building makes as much sewage as the water it uses). Needs electricity. " +
             $"Costs a base upkeep plus ${UtilityCosts.PerSewageKlUsed:0.##}/day per kL treated.",
@@ -103,7 +103,8 @@ public static class HouseLevels
     public static readonly int[] Residents = { 0, 8, 20, 45, 100, 200 };
 
     /// <summary>Money needed to reach a level.</summary>
-    public static readonly int[] UpgradeCost = { 0, 0, 400, 1200, 3500, 8000 };
+    /// (Apartment and Tower are steep on purpose: they pay the most taxes, so they must take longer to pay back.)
+    public static readonly int[] UpgradeCost = { 0, 0, 400, 1200, 6000, 25000 };
 
     /// <summary>Approximate total value of the items a house asks for to reach a level.</summary>
     public static readonly int[] RequestValue = { 0, 20, 60, 250, 700, 1600 };
@@ -169,6 +170,34 @@ public static class UtilityCosts
     public const double PerSewageKlUsed = 0.2;
 }
 
+/// <summary>
+/// Police / fire stations, hospitals and schools: base upkeep + a price per resident they serve,
+/// so a city's running costs grow with its population (not only with its number of buildings).
+/// </summary>
+public static class ServiceCosts
+{
+    public const double PerResidentServed = 0.0625;
+
+    public static string Text => $"Costs a base upkeep plus ${PerResidentServed:0.####}/day per resident served.";
+}
+
+/// <summary>
+/// Big cities collect taxes less efficiently: every house's taxes are multiplied by
+/// <see cref="Multiplier"/>, which is 1 up to <see cref="FreeResidents"/> and then falls
+/// (to ½ at FreeResidents + HalfAtExtra residents), never below <see cref="Floor"/>.
+/// The early game is untouched; a huge city still grows, but much more slowly.
+/// </summary>
+public static class TaxEfficiency
+{
+    public const int FreeResidents = 2000;
+    public const int HalfAtExtra = 25000;
+    public const double Floor = 0.4;
+
+    public static double Multiplier(int population) => population <= FreeResidents
+        ? 1.0
+        : Math.Max(Floor, 1.0 / (1.0 + (population - FreeResidents) / (double)HalfAtExtra));
+}
+
 /// <summary>Upgrades of police / fire stations, hospitals, schools, power plants, water pumps and sewage plants.</summary>
 public static class FacilityLevels
 {
@@ -178,7 +207,13 @@ public static class FacilityLevels
 
     private static readonly double[] OutputMult = { 0, 1, 1.5, 2.15, 3.0 };
     private static readonly int[] RangeBonus = { 0, 0, 3, 6, 9 };
-    private static readonly double[] UpkeepMult = { 0, 1, 1.4, 1.9, 2.6 };
+    /// <summary>
+    /// Base upkeep grows faster than output / capacity (1.5×, 2.15×, 3×), so evolved buildings cost
+    /// more per unit they provide than level 1 ones: upgrading saves space, not money.
+    /// </summary>
+    private static readonly double[] UpkeepMult = { 0, 1, 2.2, 4.0, 7.0 };
+    /// <summary>Multiplier on the per-unit usage price (per MW / kL / resident served).</summary>
+    private static readonly double[] UsageRateMult = { 0, 1, 1.25, 1.6, 2.1 };
     private static readonly int[] PowerUseBonus = { 0, 0, 1, 2, 3 };
 
     /// <summary>Police / fire stations, hospitals and schools: how many residents one can serve.</summary>
@@ -201,5 +236,6 @@ public static class FacilityLevels
     public static int WaterOutput(BuildingDef d, int level) => (int)Math.Round(d.WaterOutput * OutputMult[L(level)]);
     public static int SewageOutput(BuildingDef d, int level) => (int)Math.Round(d.SewageOutput * OutputMult[L(level)]);
     public static int Upkeep(BuildingDef d, int level) => (int)Math.Round(d.Upkeep * UpkeepMult[L(level)]);
+    public static double UsageRate(double baseRate, int level) => baseRate * UsageRateMult[L(level)];
     public static int PowerUse(BuildingDef d, int level) => d.PowerUse == 0 ? 0 : d.PowerUse + PowerUseBonus[L(level)];
 }
