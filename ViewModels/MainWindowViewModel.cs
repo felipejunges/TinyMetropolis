@@ -242,6 +242,9 @@ public sealed partial class SlotViewModel : ObservableObject
     public bool IsReady => State == SlotState.Ready;
     public bool CanSend { get; }
     public IRelayCommand SendCommand { get; }
+    /// <summary>Ready and sendable: the whole slot is clickable (see MainWindow.OnSlotTapped).</summary>
+    public bool ClickToSend => IsReady && CanSend;
+    public string? SendTooltip => ClickToSend ? "Click to send it to the warehouse" : null;
     public bool IsWaiting => State == SlotState.Waiting;
     public bool CanMoveUp { get; }
     public IRelayCommand MoveUpCommand { get; }
@@ -279,7 +282,7 @@ public sealed partial class SlotViewModel : ObservableObject
             SlotState.Free => "empty — order an item",
             SlotState.Waiting => $"waiting in line · takes {City.FormatDuration((Slot?.TotalSeconds ?? 0) / City.SecondsPerDay)}",
             SlotState.Producing => $"{City.FormatDuration((Slot?.Remaining ?? 0) / City.SecondsPerDay)} left",
-            _ => "ready to send"
+            _ => CanSend ? "ready — click to send 🚚" : "ready"
         };
 
         if (!ShowRush || Slot == null) return;
@@ -1710,6 +1713,12 @@ public partial class MainWindowViewModel : ViewModelBase
             return;
         }
 
+        if (IsRushDialogOpen)
+        {
+            CancelRush();
+            return;
+        }
+
         if (RoadStart != null) RoadStart = null;
         else SelectedTool = Tools[0];
     }
@@ -1830,9 +1839,38 @@ public partial class MainWindowViewModel : ViewModelBase
             Log(error!);
     }
 
+    // Rush confirmation: the Rush button only opens this dialog; Overtime is spent on "Rush now".
+    private (Building Factory, ProductionSlot Slot)? _rushPending;
+    [ObservableProperty] private bool _isRushDialogOpen;
+    [ObservableProperty] private string _rushDialogTitle = "";
+    [ObservableProperty] private string _rushDialogInfo = "";
+
     private void Rush(Building factory, ProductionSlot slot)
     {
-        if (!City.TryRush(factory, slot, out var error)) Log(error!);
+        var error = City.CheckRush(factory, slot, DateTime.UtcNow);
+        if (error != null) { Log(error); return; }
+        var cost = City.RushCost(slot);
+        _rushPending = (factory, slot);
+        RushDialogTitle = $"Rush {slot.Item.Name}?";
+        RushDialogInfo = $"Finish it now for {OvertimeRules.Text(cost)} Overtime (you have {City.Overtime} of {OvertimeRules.Max}).\n" +
+                         $"Afterwards this factory's workers rest {City.RealTimeText(OvertimeRules.CooldownPerPoint * cost)} before they can rush again.";
+        IsRushDialogOpen = true;
+    }
+
+    [RelayCommand]
+    private void ConfirmRush()
+    {
+        IsRushDialogOpen = false;
+        if (_rushPending is not { } p) return;
+        _rushPending = null;
+        if (!City.TryRush(p.Factory, p.Slot, out var error)) Log(error!);
+    }
+
+    [RelayCommand]
+    private void CancelRush()
+    {
+        IsRushDialogOpen = false;
+        _rushPending = null;
     }
 
     private void SendSlot(Building factory, ProductionSlot slot)

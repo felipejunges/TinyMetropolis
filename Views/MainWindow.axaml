@@ -55,6 +55,12 @@
             <Setter Property="CornerRadius" Value="3"/>
             <Setter Property="VerticalContentAlignment" Value="Center"/>
         </Style>
+        <Style Selector="Border.slot.sendable">
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+        <Style Selector="Border.slot.sendable:pointerover">
+            <Setter Property="Background" Value="#2F3A33"/>
+        </Style>
         <Style Selector="Button.bank">
             <Setter Property="HorizontalAlignment" Value="Stretch"/>
             <Setter Property="HorizontalContentAlignment" Value="Center"/>
@@ -321,8 +327,11 @@
                                 <ItemsControl ItemsSource="{Binding Slots}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate x:DataType="vm:SlotViewModel">
-                                            <Border Background="#262C34" CornerRadius="6" Padding="10,7" Margin="0,0,0,5"
-                                                    BorderBrush="{Binding StateBrush}" BorderThickness="2,0,0,0">
+                                            <!-- A ready slot is one big button: click anywhere on it to send the item to the warehouse. -->
+                                            <Border Classes="slot" Classes.sendable="{Binding ClickToSend}" Tapped="OnSlotTapped"
+                                                    Background="#262C34" CornerRadius="6" Padding="10,7" Margin="0,0,0,5"
+                                                    BorderBrush="{Binding StateBrush}" BorderThickness="2,0,0,0"
+                                                    ToolTip.Tip="{Binding SendTooltip}">
                                                 <!-- Fixed rows/columns: free, waiting, producing and ready slots are all the same size -->
                                                 <Grid ColumnDefinitions="22,38,*,Auto" RowDefinitions="38,10">
                                                     <TextBlock Text="{Binding Icon}" Foreground="{Binding StateBrush}" FontSize="15"
@@ -345,9 +354,6 @@
                                                             ToolTip.Tip="{Binding RushTooltip}" ToolTip.ShowOnDisabled="True">
                                                         <TextBlock Text="{Binding RushText}" Foreground="{Binding RushBrush}" FontWeight="SemiBold"/>
                                                     </Button>
-                                                    <Button Grid.Column="3" Content="🚚 Send" Command="{Binding SendCommand}"
-                                                            IsVisible="{Binding IsReady}" IsEnabled="{Binding CanSend}"
-                                                            FontSize="12" Padding="8,3" VerticalAlignment="Center"/>
                                                     <ProgressBar Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Value="{Binding Progress}"
                                                                  Maximum="100" MinWidth="0" Height="5" MinHeight="5" VerticalAlignment="Bottom"
                                                                  IsVisible="{Binding IsProducing}"/>
@@ -839,6 +845,21 @@
                     <Button Content="Cancel" Command="{Binding CancelBankCommand}" IsCancel="True"/>
                     <Button Content="{Binding BankDialogConfirmText}" Command="{Binding ConfirmBankCommand}"
                             IsEnabled="{Binding CanConfirmBank}" IsDefault="True" Classes="accent"/>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+    </Border>
+
+    <!-- Rush confirmation -->
+    <Border IsVisible="{Binding IsRushDialogOpen}" Background="#99000000">
+        <Border Background="#1F242B" BorderBrush="#F0A040" BorderThickness="1" CornerRadius="8"
+                Padding="22" Width="420" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <StackPanel Spacing="12">
+                <TextBlock Text="{Binding RushDialogTitle}" FontSize="18" FontWeight="Bold" TextWrapping="Wrap"/>
+                <TextBlock Text="{Binding RushDialogInfo}" TextWrapping="Wrap" FontSize="13" Foreground="#C0C7CF"/>
+                <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                    <Button Content="Cancel" Command="{Binding CancelRushCommand}" IsCancel="True"/>
+                    <Button Content="👷 Rush now" Command="{Binding ConfirmRushCommand}" IsDefault="True" Classes="accent"/>
                 </StackPanel>
             </StackPanel>
         </Border>

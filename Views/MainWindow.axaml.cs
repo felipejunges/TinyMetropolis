@@ -37,6 +37,16 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>A ready production slot is clickable as a whole: sends its item to the warehouse.</summary>
+    private void OnSlotTapped(object? sender, TappedEventArgs e)
+    {
+        if (sender is Control { DataContext: SlotViewModel { ClickToSend: true } slot })
+        {
+            slot.SendCommand.Execute(null);
+            e.Handled = true;
+        }
+    }
+
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
