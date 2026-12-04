@@ -1286,6 +1286,20 @@ public partial class MainWindowViewModel : ViewModelBase
         }
     }
 
+    /// <summary>Warehouse tab: hide items with none in stock (remembered between sessions).</summary>
+    public bool WarehouseOnlyInStock
+    {
+        get => _settings.WarehouseOnlyInStock;
+        set
+        {
+            if (_settings.WarehouseOnlyInStock == value) return;
+            _settings.WarehouseOnlyInStock = value;
+            OnPropertyChanged();
+            SaveSettings();
+            RefreshStock();
+        }
+    }
+
     // Side panels: both slide in and out (Width transitions in MainWindow.axaml); each state is remembered.
     private const double LeftPanelFullWidth = 215;
     private const double RightPanelFullWidth = 330;
@@ -1491,13 +1505,7 @@ public partial class MainWindowViewModel : ViewModelBase
             }
         }
 
-        // Warehouse: items already unlocked, plus anything in stock (e.g. special items).
-        Stock.Clear();
-        foreach (var item in ItemResolver.All.Where(i => City.Count(i) > 0 || (i is not SpecialItem && i.UnlockLevel <= level)))
-        {
-            var it = item;
-            Stock.Add(new StockViewModel(it, City.Count(it), () => City.TrySell(it)));
-        }
+        RefreshStock();
 
         if (SelectedBuilding != null && !City.Buildings.Contains(SelectedBuilding))
             SelectedBuilding = null;
@@ -1505,6 +1513,22 @@ public partial class MainWindowViewModel : ViewModelBase
             RefreshSelection();
 
         RedrawRequested?.Invoke();
+    }
+
+    /// <summary>
+    /// Warehouse tab: items already unlocked, plus anything in stock (e.g. special items);
+    /// only the ones in stock when <see cref="WarehouseOnlyInStock"/> is on.
+    /// </summary>
+    private void RefreshStock()
+    {
+        var level = City.Level;
+        Stock.Clear();
+        foreach (var item in ItemResolver.All.Where(i => City.Count(i) > 0 ||
+                     (!WarehouseOnlyInStock && i is not SpecialItem && i.UnlockLevel <= level)))
+        {
+            var it = item;
+            Stock.Add(new StockViewModel(it, City.Count(it), () => City.TrySell(it)));
+        }
     }
 
     private void RefreshSelection()

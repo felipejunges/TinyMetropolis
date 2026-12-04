@@ -158,9 +158,12 @@ public static class WarehouseLevels
     public static int Capacity(int level) => 40 + 20 * (Math.Clamp(level, 1, MaxLevel) - 1);
     public static int UpgradeCost(int nextLevel) => 2000 * (nextLevel - 1);
 
-    /// <summary>Special items needed to reach a level: one more of each per level.</summary>
+    /// <summary>Special items needed for every upgrade: this many of each.</summary>
+    public const int SpecialItemsPerUpgrade = 2;
+
+    /// <summary>Special items needed to reach a level (the same for every level).</summary>
     public static (IItem Item, int Quantity)[] UpgradeItems(int nextLevel) =>
-        Specials.All.Select(s => (s, nextLevel - 1)).ToArray();
+        Specials.All.Select(s => (s, SpecialItemsPerUpgrade)).ToArray();
 }
 
 /// <summary>Running cost of power plants, water pumps and sewage plants: base upkeep + a price per unit actually used.</summary>

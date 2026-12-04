@@ -413,6 +413,7 @@
                         <StackPanel DockPanel.Dock="Top" Spacing="6" Margin="0,0,0,8">
                             <TextBlock FontSize="13" Text="{Binding StorageText, StringFormat='Stored: {0}'}"/>
                             <Button Content="🚚 Send all ready products" Command="{Binding SendAllToWarehouseCommand}"/>
+                            <CheckBox Content="Only with stock" IsChecked="{Binding WarehouseOnlyInStock}" FontSize="13"/>
                         </StackPanel>
                         <ScrollViewer>
                             <ItemsControl ItemsSource="{Binding Stock}">

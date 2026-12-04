@@ -18,6 +18,9 @@ public sealed class AppSettings
     /// <summary>Inspector: whether the factory information panel is open.</summary>
     public bool FactoryInfoExpanded { get; set; } = true;
 
+    /// <summary>Warehouse tab: list only items with at least one in stock.</summary>
+    public bool WarehouseOnlyInStock { get; set; }
+
     /// <summary>Build panel (left) shown.</summary>
     public bool LeftPanelVisible { get; set; } = true;
 
