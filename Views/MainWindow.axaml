@@ -47,6 +47,14 @@
             <Setter Property="Padding" Value="8,4"/>
             <Setter Property="MinWidth" Value="0"/>
         </Style>
+        <!-- Second header line: buttons as short as possible to save height. -->
+        <Style Selector="Button.compact">
+            <Setter Property="Padding" Value="8,0"/>
+            <Setter Property="MinHeight" Value="0"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="CornerRadius" Value="3"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
         <Style Selector="Button.bank">
             <Setter Property="HorizontalAlignment" Value="Stretch"/>
             <Setter Property="HorizontalContentAlignment" Value="Center"/>
@@ -58,7 +66,8 @@
     <Grid>
     <DockPanel Background="#15191E">
         <!-- Top status bar -->
-        <Border DockPanel.Dock="Top" Classes="panel" Padding="14,8" BorderBrush="#333A43" BorderThickness="0,0,0,1">
+        <Border DockPanel.Dock="Top" Classes="panel" Padding="14,8,14,4" BorderBrush="#333A43" BorderThickness="0,0,0,1">
+          <StackPanel Spacing="4">
             <Grid ColumnDefinitions="Auto,*,Auto">
                 <StackPanel Orientation="Horizontal" Spacing="28">
                     <Button Command="{Binding OpenFinancesCommand}" Background="Transparent" Padding="0"
@@ -109,21 +118,6 @@
                             ToolTip.Tip="{Binding OvertimeTooltip}">
                         <TextBlock Text="{Binding OvertimeText}" FontWeight="SemiBold" Foreground="#F0A040"/>
                     </Border>
-                    <Button Command="{Binding OpenOrderCommand}"
-                            ToolTip.Tip="Daily delivery order: a truck waits at the warehouse from 12:00 to 20:00 (your computer's clock)">
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <TextBlock Text="{Binding OrderButtonText}" Foreground="{Binding OrderButtonBrush}" FontWeight="SemiBold"/>
-                            <TextBlock Text="{Binding TrophyText}" Foreground="Gold"/>
-                        </StackPanel>
-                    </Button>
-                    <Button Content="📊 Finances" Command="{Binding OpenFinancesCommand}"
-                            ToolTip.Tip="Income and expenses by type"/>
-                    <Button Content="🤖 Auto-build" Command="{Binding OpenAutoBuildCommand}"
-                            ToolTip.Tip="Keep a stock of basic materials: orders them in free Materials Factory slots"/>
-                    <Button Content="💾 Save" Command="{Binding SaveNowCommand}"
-                            ToolTip.Tip="Save now (the game also saves itself every minute)"/>
-                    <Button Content="🏠 Menu" Command="{Binding OpenMenuCommand}"
-                            ToolTip.Tip="Save and go back to the start screen" Margin="0,0,16,0"/>
                     <StackPanel Margin="0,0,12,0" Width="170">
                         <TextBlock Classes="label" Text="DATE"/>
                         <TextBlock FontSize="14" FontWeight="Bold">
@@ -141,6 +135,26 @@
                                Text="{Binding Speed, StringFormat='{}{0}x'}"/>
                 </StackPanel>
             </Grid>
+
+            <!-- Second line: actions -->
+            <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+                <Button Classes="compact" Command="{Binding OpenOrderCommand}"
+                        ToolTip.Tip="Daily delivery order: a truck waits at the warehouse from 12:00 to 20:00 (your computer's clock)">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock Text="{Binding OrderButtonText}" Foreground="{Binding OrderButtonBrush}" FontWeight="SemiBold"/>
+                        <TextBlock Text="{Binding TrophyText}" Foreground="Gold"/>
+                    </StackPanel>
+                </Button>
+                <Button Classes="compact" Content="📊 Finances" Command="{Binding OpenFinancesCommand}"
+                        ToolTip.Tip="Income and expenses by type"/>
+                <Button Classes="compact" Content="🤖 Auto-build" Command="{Binding OpenAutoBuildCommand}"
+                        ToolTip.Tip="Keep a stock of basic materials: orders them in free Materials Factory slots"/>
+                <Button Classes="compact" Content="💾 Save" Command="{Binding SaveNowCommand}"
+                        ToolTip.Tip="Save now (the game also saves itself every minute)"/>
+                <Button Classes="compact" Content="🏠 Menu" Command="{Binding OpenMenuCommand}"
+                        ToolTip.Tip="Save and go back to the start screen"/>
+            </StackPanel>
+          </StackPanel>
         </Border>
 
         <!-- Left: build tools -->

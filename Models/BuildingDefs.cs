@@ -141,7 +141,8 @@ public static class HouseLevels
 /// </summary>
 public static class Happiness
 {
-    public const int Base = 40;
+    /// <summary>Base happiness: with every service covering a house (+50 in all) it reaches exactly 100.</summary>
+    public const int Base = 50;
     public const int Sick = -30;
 
     public static double TaxMultiplier(int happiness) => 0.5 + Math.Clamp(happiness, 0, 100) / 100.0;
@@ -211,9 +212,9 @@ public static class FacilityLevels
     /// Base upkeep grows faster than output / capacity (1.5×, 2.15×, 3×), so evolved buildings cost
     /// more per unit they provide than level 1 ones: upgrading saves space, not money.
     /// </summary>
-    private static readonly double[] UpkeepMult = { 0, 1, 2.2, 4.0, 7.0 };
+    private static readonly double[] UpkeepMult = { 0, 1, 1.6, 2.5, 3.8 };
     /// <summary>Multiplier on the per-unit usage price (per MW / kL / resident served).</summary>
-    private static readonly double[] UsageRateMult = { 0, 1, 1.25, 1.6, 2.1 };
+    private static readonly double[] UsageRateMult = { 0, 1, 1.1, 1.2, 1.3 };
     private static readonly int[] PowerUseBonus = { 0, 0, 1, 2, 3 };
 
     /// <summary>Police / fire stations, hospitals and schools: how many residents one can serve.</summary>
@@ -231,7 +232,9 @@ public static class FacilityLevels
 
     public static int UpgradeCost(BuildingDef d, int level) => (int)(d.Cost * CostMult[L(level)]);
     public static int ServiceRange(BuildingDef d, int level) => d.ServiceRange == 0 ? 0 : d.ServiceRange + RangeBonus[L(level)];
-    public static int ServiceCapacity(BuildingDef d, int level) => d.ServiceRange == 0 ? 0 : Capacity[L(level)];
+    /// <remarks>0 for services without capacity (plazas): they reach every house in range and pay no per-resident cost.</remarks>
+    public static int ServiceCapacity(BuildingDef d, int level) =>
+        Services.ForStation(d.Type) is { HasCapacity: true } ? Capacity[L(level)] : 0;
     public static int PowerOutput(BuildingDef d, int level) => (int)Math.Round(d.PowerOutput * OutputMult[L(level)]);
     public static int WaterOutput(BuildingDef d, int level) => (int)Math.Round(d.WaterOutput * OutputMult[L(level)]);
     public static int SewageOutput(BuildingDef d, int level) => (int)Math.Round(d.SewageOutput * OutputMult[L(level)]);
