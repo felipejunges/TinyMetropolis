@@ -7,7 +7,7 @@ namespace TinyMetropolis.Models;
 
 /// <summary>
 /// Daily delivery order (real-world clock): at 12:00 a truck drives from the highway to the warehouse
-/// and waits until 20:00 for a list of items. Delivering pays cash, XP, maybe a special item and a trophy.
+/// and waits until 20:00 for a list of items. Delivering pays cash, maybe a special item and a trophy.
 /// The game must be open to deliver; there is no automatic delivery.
 /// </summary>
 public sealed partial class City
@@ -49,9 +49,6 @@ public sealed partial class City
 
     public long OrderCashReward => Order == null ? 0
         : (long)Math.Round(Order.Value * OrderRules.CashMultiplier * (1 + OrderRules.StreakBonus(StreakIfDelivered)));
-
-    public long OrderXpReward => Order == null ? 0
-        : Order.Items.Sum(i => (long)i.Item.Xp() * i.Quantity) * OrderRules.XpMultiplier;
 
     private Building? Warehouse => _buildings.FirstOrDefault(b => b.Type == BuildingType.Warehouse);
 
@@ -114,7 +111,7 @@ public sealed partial class City
             _truckParked = true;
 
         var text = $"🚚 New delivery order until {OrderRules.CloseTime:HH:mm}: {HouseLevels.ItemsText(Order.Items)}. " +
-                   $"Reward ${OrderCashReward:N0}, {OrderXpReward:N0} XP and a 🏆 trophy.";
+                   $"Reward ${OrderCashReward:N0} and a 🏆 trophy.";
         RaiseMessage(text + (Warehouse == null ? " The truck loads at the warehouse — build one!" : ""));
         OrderNews?.Invoke(text);
         RaiseChanged();
@@ -143,17 +140,15 @@ public sealed partial class City
         var order = Order!;
 
         var cash = OrderCashReward;
-        var xp = OrderXpReward;
         var streak = StreakIfDelivered;
         Take(order.Items);
         Cash(FinanceCategory.DeliveryOrders, cash);
-        AddXp(xp);
         Trophies++;
         OrderStreak = streak;
         LastDeliveredDate = order.Date;
         order.State = OrderState.Delivered;
 
-        var text = $"🚚 Order delivered! +${cash:N0}, +{xp:N0} XP and a 🏆 trophy ({Trophies} in all)." +
+        var text = $"🚚 Order delivered! +${cash:N0} and a 🏆 trophy ({Trophies} in all)." +
                    (streak > 1 ? $" Streak: {streak} days (+{OrderRules.StreakBonus(streak):P0} cash)." : "");
         if (_rng.NextDouble() < OrderRules.SpecialItemChance)
         {

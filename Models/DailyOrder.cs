@@ -58,9 +58,6 @@ public static class OrderRules
     public const double StreakBonusPerDay = 0.10;
     public const double MaxStreakBonus = 0.50;
 
-    /// <summary>XP paid, as a multiple of what delivering the items to the warehouse gave.</summary>
-    public const int XpMultiplier = 2;
-
     public const double SpecialItemChance = 0.25;
 
     /// <summary>Real seconds after which the truck counts as parked even if it never arrived on the map.</summary>

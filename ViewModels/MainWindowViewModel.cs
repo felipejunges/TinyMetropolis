@@ -1186,7 +1186,7 @@ public partial class MainWindowViewModel : ViewModelBase
             var streak = City.StreakIfDelivered;
             OrderRewardText = $"Reward: ${City.OrderCashReward:N0}" +
                               (streak > 1 ? $" (+{OrderRules.StreakBonus(streak):P0} streak bonus)" : "") +
-                              $" · {City.OrderXpReward:N0} XP · 🏆 1 trophy · {OrderRules.SpecialItemChance:P0} chance of a special item";
+                              $" · 🏆 1 trophy · {OrderRules.SpecialItemChance:P0} chance of a special item";
             var error = City.CheckDeliverOrder();
             CanDeliverOrder = error == null;
             OrderHint = error ?? "Everything is in the warehouse — deliver it!";

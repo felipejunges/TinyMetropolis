@@ -34,9 +34,6 @@ public static class ItemRules
     /// <summary>Money paid to start producing an item.</summary>
     public static int ProductionCost(this IItem item) => Math.Max(1, item.Value / 10);
 
-    /// <summary>XP earned when the item is delivered to the warehouse.</summary>
-    public static int Xp(this IItem item) => Math.Max(1, (int)Math.Round(item.Value / 20.0));
-
     public static string RequirementsText(this IItem item) => item.Requirements.Count == 0
         ? "no inputs"
         : string.Join(", ", item.Requirements.Select(r => $"{r.Quantity} {r.Item.Name}"));

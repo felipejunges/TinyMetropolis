@@ -127,7 +127,10 @@ public sealed partial class City
 
     // -------------------------------------------------------------- XP & level
 
-    /// <summary>Experience earned by delivering products, building and upgrading.</summary>
+    /// <summary>
+    /// Experience: earned only by upgrading houses (incl. building one on its lot) and by building or
+    /// upgrading service stations (police, fire, hospital, school, plaza). Producing and delivering give none.
+    /// </summary>
     public long Xp { get; private set; }
 
     public const int MaxLevel = 50;
@@ -477,7 +480,7 @@ public sealed partial class City
         var def = Defs.Get(type);
         Cash(FinanceCategory.Construction, -def.Cost);
         var b = AddBuilding(type, x, y);
-        if (type != BuildingType.Road) AddXp(5);
+        if (Services.ForStation(type) != null) AddXp(5);
         if (type == BuildingType.House)
             NewUpgradeRequest(b); // an empty lot (Lv 0): the house can be built right away
         Recompute();
@@ -723,7 +726,6 @@ public sealed partial class City
             Cash(FinanceCategory.Upgrades, -WarehouseLevels.UpgradeCost(b.Level + 1));
             Take(WarehouseLevels.UpgradeItems(b.Level + 1));
             b.Level++;
-            AddXp(20L * b.Level);
             Recompute();
             return true;
         }
@@ -732,7 +734,7 @@ public sealed partial class City
         {
             Cash(FinanceCategory.Upgrades, -FacilityLevels.UpgradeCost(b.Def, b.Level + 1));
             b.Level++;
-            AddXp(20L * b.Level);
+            if (Services.ForStation(b.Type) != null) AddXp(20L * b.Level);
             Recompute();
             return true;
         }
@@ -1563,7 +1565,6 @@ public sealed partial class City
         if (error != null) return false;
         Cash(FinanceCategory.Upgrades, -building.Factory!.ExpandPrice);
         building.Factory.Expand();
-        AddXp(10);
         RaiseChanged();
         return true;
     }
@@ -1664,7 +1665,7 @@ public sealed partial class City
 
     /// <summary>
     /// Moves ready items into the warehouses, freeing their queue slots (only <paramref name="only"/>
-    /// when given). Delivering earns XP. Returns the amount sent.
+    /// when given). Returns the amount sent.
     /// </summary>
     public int SendToWarehouse(Building building, out string? error, ProductionSlot? only = null)
     {
@@ -1673,20 +1674,17 @@ public sealed partial class City
         if (error != null) return 0;
         var factory = building.Factory!;
         var sent = 0;
-        long xp = 0;
         foreach (var slot in factory.Queue.Where(s => s.IsReady && (only == null || s == only)).ToList())
         {
             if (StoredItems >= WarehouseCapacity) break;
             Inventory[slot.Item.Code]++;
             factory.Remove(slot);
-            xp += slot.Item.Xp();
             sent++;
         }
 
         if (factory.ReadyCount > 0 && only == null) error = "Warehouses are full";
         var target = _buildings.FirstOrDefault(w => w.Type == BuildingType.Warehouse && w.Operational && ReachableByRoad(building, w));
         if (sent > 0 && target != null) Traffic.SpawnTruck(building, target);
-        AddXp(xp);
         RaiseChanged();
         return sent;
     }
