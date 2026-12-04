@@ -33,6 +33,9 @@ public partial class MainWindow : Window
                 // Put the cursor in the amount box so the user can type right away.
                 if (args.PropertyName == nameof(MainWindowViewModel.IsBankDialogOpen) && vm.IsBankDialogOpen)
                     Avalonia.Threading.Dispatcher.UIThread.Post(() => BankAmountBox.Focus());
+                // A different construction selected: show its inspector from the top.
+                if (args.PropertyName == nameof(MainWindowViewModel.SelectedBuilding))
+                    InspectorScroll.ScrollToHome();
             };
         }
     }

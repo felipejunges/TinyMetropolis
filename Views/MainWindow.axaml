@@ -238,7 +238,7 @@
         <Border Classes="panel" Width="330" HorizontalAlignment="Left" Padding="6" BorderBrush="#333A43" BorderThickness="1,0,0,0">
             <TabControl Padding="0,6,0,0" SelectedIndex="{Binding SideTabIndex}">
                 <TabItem Header="Inspector">
-                    <ScrollViewer>
+                    <ScrollViewer x:Name="InspectorScroll">
                         <StackPanel Spacing="8" Margin="4,0,8,0">
                             <TextBlock Text="{Binding SelectedInfo}" TextWrapping="Wrap" FontSize="13"
                                        IsVisible="{Binding !IsFactorySelected}"/>

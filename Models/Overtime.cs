@@ -9,7 +9,7 @@ namespace TinyMetropolis.Models;
 public static class OvertimeRules
 {
     /// <summary>Most Overtime the pool holds; refills while full are lost.</summary>
-    public const int Max = 15;
+    public const int Max = 10;
 
     /// <summary>Real time to earn one point (also while the game is closed).</summary>
     public static readonly TimeSpan RefillEvery = TimeSpan.FromHours(1);
