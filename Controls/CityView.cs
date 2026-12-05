@@ -141,6 +141,7 @@ public sealed class CityView : Control
             Cursor = null;
         }
 
+        if (e.InitialPressMouseButton == MouseButton.Left) _vm?.EndTileStroke();
         _lastDragTile = null;
         e.Pointer.Capture(null);
     }

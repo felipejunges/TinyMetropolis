@@ -274,6 +274,11 @@ public sealed partial class SlotViewModel : ObservableObject
         _ => Brushes.LimeGreen
     };
 
+    private static readonly IBrush MutedBrush = new SolidColorBrush(Color.Parse("#9AA3AD"));
+    private static readonly IBrush ReadyBrush = new SolidColorBrush(Color.Parse("#7CFC8A"));
+    public IBrush StatusBrush => IsReady ? ReadyBrush : MutedBrush;
+    public FontWeight StatusWeight => IsReady ? FontWeight.SemiBold : FontWeight.Normal;
+
     public void Update()
     {
         Progress = (Slot?.Progress ?? 0) * 100;
@@ -282,7 +287,7 @@ public sealed partial class SlotViewModel : ObservableObject
             SlotState.Free => "empty — order an item",
             SlotState.Waiting => $"waiting in line · takes {City.FormatDuration((Slot?.TotalSeconds ?? 0) / City.SecondsPerDay)}",
             SlotState.Producing => $"{City.FormatDuration((Slot?.Remaining ?? 0) / City.SecondsPerDay)} left",
-            _ => CanSend ? "ready — click to send 🚚" : "ready"
+            _ => CanSend ? "READY — click to send to the warehouse" : "READY"
         };
 
         if (!ShowRush || Slot == null) return;
@@ -1693,8 +1698,8 @@ public partial class MainWindowViewModel : ViewModelBase
             {
                 var b = City.At(x, y);
                 if (b == null) break;
-                if (!City.TryDemolish(b, out var error) && !isDrag)
-                    Log(error!);
+                if (City.TryDemolish(b, out var error)) _demolishedThisStroke = true;
+                else if (!isDrag) Log(error!);
                 break;
             }
 
@@ -1714,6 +1719,18 @@ public partial class MainWindowViewModel : ViewModelBase
                 break;
             }
         }
+    }
+
+    // Bulldoze is one-shot: after demolishing, the tool goes back to Select when the mouse is released
+    // (not on the first demolish, so dragging still clears several tiles in one stroke).
+    private bool _demolishedThisStroke;
+
+    /// <summary>Called by the map when the left button is released.</summary>
+    public void EndTileStroke()
+    {
+        if (_demolishedThisStroke && SelectedTool.Kind == ToolKind.Bulldoze)
+            SelectedTool = Tools[0];
+        _demolishedThisStroke = false;
     }
 
     private void LogOnce(string message)

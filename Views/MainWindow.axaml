@@ -55,11 +55,21 @@
             <Setter Property="CornerRadius" Value="3"/>
             <Setter Property="VerticalContentAlignment" Value="Center"/>
         </Style>
+        <!-- Background/thickness live in styles (not on the Border) so the ready/hover styles can override them. -->
+        <Style Selector="Border.slot">
+            <Setter Property="Background" Value="#262C34"/>
+            <Setter Property="BorderThickness" Value="2,0,0,0"/>
+        </Style>
+        <!-- Ready: green card with a full green border, so it stands out from free/waiting/producing slots. -->
+        <Style Selector="Border.slot.ready">
+            <Setter Property="Background" Value="#1E3A27"/>
+            <Setter Property="BorderThickness" Value="2"/>
+        </Style>
         <Style Selector="Border.slot.sendable">
             <Setter Property="Cursor" Value="Hand"/>
         </Style>
         <Style Selector="Border.slot.sendable:pointerover">
-            <Setter Property="Background" Value="#2F3A33"/>
+            <Setter Property="Background" Value="#28502F"/>
         </Style>
         <Style Selector="Button.bank">
             <Setter Property="HorizontalAlignment" Value="Stretch"/>
@@ -328,9 +338,9 @@
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate x:DataType="vm:SlotViewModel">
                                             <!-- A ready slot is one big button: click anywhere on it to send the item to the warehouse. -->
-                                            <Border Classes="slot" Classes.sendable="{Binding ClickToSend}" Tapped="OnSlotTapped"
-                                                    Background="#262C34" CornerRadius="6" Padding="10,7" Margin="0,0,0,5"
-                                                    BorderBrush="{Binding StateBrush}" BorderThickness="2,0,0,0"
+                                            <Border Classes="slot" Classes.sendable="{Binding ClickToSend}" Classes.ready="{Binding IsReady}"
+                                                    Tapped="OnSlotTapped" CornerRadius="6" Padding="10,7" Margin="0,0,0,5"
+                                                    BorderBrush="{Binding StateBrush}"
                                                     ToolTip.Tip="{Binding SendTooltip}">
                                                 <!-- Fixed rows/columns: free, waiting, producing and ready slots are all the same size -->
                                                 <Grid ColumnDefinitions="22,38,*,Auto" RowDefinitions="38,10">
@@ -344,8 +354,14 @@
                                                             <Run Text="·" Foreground="#9AA3AD"/>
                                                             <Run Text="{Binding ProductName}" FontWeight="SemiBold"/>
                                                         </TextBlock>
-                                                        <TextBlock Text="{Binding Status}" FontSize="11" Foreground="#9AA3AD"/>
+                                                        <TextBlock Text="{Binding Status}" FontSize="11" Foreground="{Binding StatusBrush}"
+                                                                   FontWeight="{Binding StatusWeight}"/>
                                                     </StackPanel>
+                                                    <!-- Not a button: the whole slot is clicked (OnSlotTapped). -->
+                                                    <Border Grid.Column="3" IsVisible="{Binding ClickToSend}" VerticalAlignment="Center"
+                                                            Background="#2E9E4A" CornerRadius="4" Padding="8,3">
+                                                        <TextBlock Text="🚚 Send" FontSize="12" FontWeight="SemiBold" Foreground="White"/>
+                                                    </Border>
                                                     <Button Grid.Column="3" Content="▲" Command="{Binding MoveUpCommand}" IsEnabled="{Binding CanMoveUp}"
                                                             IsVisible="{Binding IsWaiting}" VerticalAlignment="Center"
                                                             ToolTip.Tip="Produce earlier" FontSize="10" Padding="6,2"/>
