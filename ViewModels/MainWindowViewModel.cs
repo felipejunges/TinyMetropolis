@@ -1548,7 +1548,7 @@ public partial class MainWindowViewModel : ViewModelBase
         var revealed = b is { Type: BuildingType.House } && City.CooldownLeft(b) <= 0 && City.RequestWaitLeft(b) <= 0;
         IEnumerable<(IItem Item, int Quantity)> needed =
             revealed ? b!.UpgradeRequest
-            : b is { Type: BuildingType.Warehouse } && b.Level < WarehouseLevels.MaxLevel ? WarehouseLevels.UpgradeItems(b.Level + 1)
+            : b is { Type: BuildingType.Warehouse } ? WarehouseLevels.UpgradeItems(b.Level + 1)
             : Array.Empty<(IItem, int)>();
         var request = needed.Select(r => new RequestItemViewModel(r.Item, r.Quantity, City.Count(r.Item))).ToList();
         // Rebuild only when something changed (this runs every frame while a house cools down).
@@ -1569,7 +1569,7 @@ public partial class MainWindowViewModel : ViewModelBase
             ? new StationFocus(b, City.CoverageOf(b), City.HousesServedBy(b))
             : null;
         UpgradeButtonText = b != null && b.IsUpgradable && b.Type != BuildingType.House && b.Level < b.MaxLevel
-            ? $"⬆ Upgrade to Lv {b.Level + 1} (${FacilityLevels.UpgradeCost(b.Def, b.Level + 1):N0})"
+            ? $"⬆ Upgrade to Lv {b.Level + 1} (${(b.Type == BuildingType.Warehouse ? WarehouseLevels.UpgradeCost(b.Level + 1) : FacilityLevels.UpgradeCost(b.Def, b.Level + 1)):N0})"
             : b is { Type: BuildingType.House, Level: 0 } ? "🏠 Build the house"
             : "⬆ Upgrade";
         IsRuinSelected = b?.Type == BuildingType.Ruin;
@@ -1876,7 +1876,7 @@ public partial class MainWindowViewModel : ViewModelBase
             Log(b.Type switch
             {
                 BuildingType.House => $"🏠 House upgraded to {HouseLevels.Names[b.Level]} (Lv {b.Level})!",
-                // Warehouses have their own levels (up to WarehouseLevels.MaxLevel) and no level names.
+                // Warehouses have no maximum level and no level names.
                 BuildingType.Warehouse => $"⬆ Warehouse upgraded to Lv {b.Level} ({WarehouseLevels.Capacity(b.Level)} items)!",
                 _ => $"⬆ {b.Def.Name} upgraded to {FacilityLevels.Names[b.Level]} (Lv {b.Level})!"
             });

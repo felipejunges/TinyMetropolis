@@ -83,7 +83,7 @@ public sealed class Building
     public int MaxLevel => Type switch
     {
         BuildingType.House => HouseLevels.MaxLevel,
-        BuildingType.Warehouse => WarehouseLevels.MaxLevel,
+        BuildingType.Warehouse => int.MaxValue, // no maximum level
         _ => FacilityLevels.IsUpgradable(Type) ? FacilityLevels.MaxLevel : 1
     };
 

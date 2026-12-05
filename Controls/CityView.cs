@@ -637,7 +637,7 @@ public sealed class CityView : Control
             var name = b.Type switch
             {
                 BuildingType.House => HouseLevels.Names[b.Level],
-                BuildingType.Warehouse => $"{b.Def.Name} Lv {b.Level}", // no level names, up to Lv 5
+                BuildingType.Warehouse => $"{b.Def.Name} Lv {b.Level}", // no level names (no maximum level)
                 _ => $"{FacilityLevels.Names[b.Level]} {b.Def.Name}"
             };
             DrawText(ctx, $"★ {name}!", new Point(c.X, r.Top - 6 - t * 18), 12,

@@ -2002,16 +2002,12 @@ public sealed partial class City
         if (b.Type == BuildingType.Warehouse)
         {
             sb.AppendLine($"Capacity: {WarehouseLevels.Capacity(b.Level)} items {(b.Operational ? "" : "(inactive)")}");
-            if (b.Level < WarehouseLevels.MaxLevel)
-            {
-                var n = b.Level + 1;
-                sb.AppendLine();
-                sb.AppendLine($"Next: Lv {n} → {WarehouseLevels.Capacity(n)} items");
-                sb.AppendLine($"  Cost: ${WarehouseLevels.UpgradeCost(n):N0}");
-                sb.AppendLine("  Items: see the list below");
-                sb.AppendLine($"  Special items come from house evolutions: {HouseLevels.SpecialItemChanceText}.");
-            }
-            else sb.AppendLine("⭐ Maximum level reached.");
+            var n = b.Level + 1;
+            sb.AppendLine();
+            sb.AppendLine($"Next: Lv {n} → {WarehouseLevels.Capacity(n)} items");
+            sb.AppendLine($"  Cost: ${WarehouseLevels.UpgradeCost(n):N0}");
+            sb.AppendLine("  Items: see the list below");
+            sb.AppendLine($"  Special items come from house evolutions: {HouseLevels.SpecialItemChanceText}.");
         }
 
         if (b.Type == BuildingType.House)

@@ -150,12 +150,10 @@ public static class Happiness
     public static string Face(int happiness) => happiness >= 75 ? "😄" : happiness >= 50 ? "🙂" : happiness >= 30 ? "😐" : "☹";
 }
 
-/// <summary>Warehouse levels: more capacity, paid with money and special items.</summary>
+/// <summary>Warehouse levels: more capacity, paid with money and special items. There is no maximum level.</summary>
 public static class WarehouseLevels
 {
-    public const int MaxLevel = 5;
-
-    public static int Capacity(int level) => 40 + 20 * (Math.Clamp(level, 1, MaxLevel) - 1);
+    public static int Capacity(int level) => 40 + 20 * (Math.Max(level, 1) - 1);
     public static int UpgradeCost(int nextLevel) => 2000 * (nextLevel - 1);
 
     /// <summary>Special items needed for every upgrade: this many of each.</summary>
