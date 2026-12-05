@@ -307,6 +307,29 @@ public sealed partial class SlotViewModel : ObservableObject
     private static readonly IBrush WarningBrush = new SolidColorBrush(Color.Parse("#FF4D3D"));
 }
 
+/// <summary>A collapsible group of items (<c>IItem.Group</c>) in the warehouse tab.</summary>
+public sealed partial class StockGroupViewModel : ObservableObject
+{
+    private readonly Action<string, bool> _expandedChanged;
+    [ObservableProperty] private bool _isExpanded;
+
+    public StockGroupViewModel(string name, IReadOnlyList<StockViewModel> items, bool isExpanded, Action<string, bool> expandedChanged)
+    {
+        Name = name;
+        Items = items;
+        _isExpanded = isExpanded;
+        _expandedChanged = expandedChanged;
+        var total = items.Sum(i => i.Count);
+        CountText = total == 0 ? "none in stock" : $"{total} in stock";
+    }
+
+    public string Name { get; }
+    public IReadOnlyList<StockViewModel> Items { get; }
+    public string CountText { get; }
+
+    partial void OnIsExpandedChanged(bool value) => _expandedChanged(Name, value);
+}
+
 /// <summary>One item line in the warehouse tab.</summary>
 public sealed class StockViewModel
 {
@@ -676,7 +699,8 @@ public partial class MainWindowViewModel : ViewModelBase
     public ObservableCollection<string> Messages { get; } = new();
     public ObservableCollection<ProductOptionViewModel> ProductOptions { get; } = new();
     public ObservableCollection<SlotViewModel> Slots { get; } = new();
-    public ObservableCollection<StockViewModel> Stock { get; } = new();
+    /// <summary>Warehouse tab: items grouped by type, in catalog order.</summary>
+    public ObservableCollection<StockGroupViewModel> StockGroups { get; } = new();
 
     /// <summary>Raised whenever the map needs to be redrawn.</summary>
     public event Action? RedrawRequested;
@@ -1536,13 +1560,25 @@ public partial class MainWindowViewModel : ViewModelBase
     private void RefreshStock()
     {
         var level = City.Level;
-        Stock.Clear();
-        foreach (var item in ItemResolver.All.Where(i => City.Count(i) > 0 ||
-                     (!WarehouseOnlyInStock && (i is SpecialItem || i.UnlockLevel <= level))))
+        StockGroups.Clear();
+        var groups = ItemResolver.All
+            .Where(i => City.Count(i) > 0 || (!WarehouseOnlyInStock && (i is SpecialItem || i.UnlockLevel <= level)))
+            .GroupBy(i => i.Group); // keeps catalog order, groups by their first item
+        foreach (var group in groups)
         {
-            var it = item;
-            Stock.Add(new StockViewModel(it, City.Count(it), () => City.TrySell(it)));
+            var items = group.Select(it => new StockViewModel(it, City.Count(it), () => City.TrySell(it))).ToList();
+            StockGroups.Add(new StockGroupViewModel(group.Key, items,
+                !_settings.WarehouseCollapsedGroups.Contains(group.Key), OnStockGroupExpanded));
         }
+    }
+
+    /// <summary>Remembers which warehouse groups are folded (the list is rebuilt on every city change).</summary>
+    private void OnStockGroupExpanded(string group, bool expanded)
+    {
+        var folded = _settings.WarehouseCollapsedGroups;
+        if (expanded) folded.Remove(group);
+        else if (!folded.Contains(group)) folded.Add(group);
+        SaveSettings();
     }
 
     private void RefreshSelection()
@@ -1716,7 +1752,8 @@ public partial class MainWindowViewModel : ViewModelBase
             {
                 if (isDrag) break;
                 var (px, py) = City.PlotOf(x, y);
-                if (!City.TryExpand(px, py, out var error)) LogOnce(error!);
+                if (City.CheckExpand(px, py) is { } error) LogOnce(error);
+                else AskExpand(px, py);
                 break;
             }
 
@@ -1774,6 +1811,12 @@ public partial class MainWindowViewModel : ViewModelBase
         if (IsRushDialogOpen)
         {
             CancelRush();
+            return;
+        }
+
+        if (IsExpandDialogOpen)
+        {
+            CancelExpand();
             return;
         }
 
@@ -1939,6 +1982,43 @@ public partial class MainWindowViewModel : ViewModelBase
     {
         IsRushDialogOpen = false;
         _rushPending = null;
+    }
+
+    // Land confirmation: clicking a plot with the Expand tool only opens this dialog; the items are spent on "Buy land".
+    /// <summary>Plot waiting for confirmation (the map outlines it), or null.</summary>
+    public (int PX, int PY)? PendingExpansion { get; private set; }
+    [ObservableProperty] private bool _isExpandDialogOpen;
+    [ObservableProperty] private string _expandDialogInfo = "";
+
+    private void AskExpand(int px, int py)
+    {
+        var s = LandRules.PlotSize;
+        var left = string.Join(", ", LandRules.PlotCost.Select(c => $"{City.Count(c.Item) - c.Quantity} {c.Item.Name}"));
+        PendingExpansion = (px, py);
+        ExpandDialogInfo =
+            $"Buy the {s}×{s} plot at tiles ({px * s},{py * s})–({px * s + s - 1},{py * s + s - 1}) for {LandRules.PlotCostText}.\n" +
+            $"Left afterwards: {left}.\n" +
+            $"The city will own {City.OwnedPlots + 1} of {City.TotalPlots} plots.";
+        IsExpandDialogOpen = true;
+        RedrawRequested?.Invoke();
+    }
+
+    [RelayCommand]
+    private void ConfirmExpand()
+    {
+        IsExpandDialogOpen = false;
+        if (PendingExpansion is not { } p) return;
+        PendingExpansion = null;
+        if (!City.TryExpand(p.PX, p.PY, out var error)) Log(error!);
+        RedrawRequested?.Invoke();
+    }
+
+    [RelayCommand]
+    private void CancelExpand()
+    {
+        IsExpandDialogOpen = false;
+        PendingExpansion = null;
+        RedrawRequested?.Invoke();
     }
 
     private void SendSlot(Building factory, ProductionSlot slot)

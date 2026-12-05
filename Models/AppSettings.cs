@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System;
 using System.IO;
 using System.Text.Json;
@@ -20,6 +21,9 @@ public sealed class AppSettings
 
     /// <summary>Warehouse tab: list only items with at least one in stock.</summary>
     public bool WarehouseOnlyInStock { get; set; }
+
+    /// <summary>Warehouse tab: item groups (<c>IItem.Group</c>) the player folded.</summary>
+    public List<string> WarehouseCollapsedGroups { get; set; } = new();
 
     /// <summary>Build panel (left) shown.</summary>
     public bool LeftPanelVisible { get; set; } = true;

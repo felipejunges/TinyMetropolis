@@ -923,6 +923,15 @@ public sealed class CityView : Control
         if (_vm == null || _hover is not { } h) return;
         var tool = _vm.SelectedTool;
 
+        if (_vm.PendingExpansion is { } pending)
+        {
+            // Waiting for the confirmation dialog: keep the chosen plot marked.
+            var chosen = PlotRect(pending.PX, pending.PY);
+            ctx.FillRectangle(new SolidColorBrush(Color.FromArgb(90, 80, 255, 80)), chosen);
+            ctx.DrawRectangle(null, new Pen(Brushes.Gold, 3), chosen);
+            return;
+        }
+
         if (tool.Kind == ToolKind.Expand)
         {
             var (px, py) = City.PlotOf(h.X, h.Y);
