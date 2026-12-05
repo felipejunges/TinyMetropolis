@@ -4,6 +4,8 @@ A small city-building and production game for the desktop, written in C# with [A
 
 You lay out roads from the highway, place empty house lots and grow them into towers. Houses level up only when you deliver the products they ask for, and those products come from factories you build and keep running.
 
+> **About the code:** I don't write the code for this project. All of it is written by an AI, [Claude Code](https://claude.com/claude-code) by Anthropic. I describe what I want, test the game and report problems, and Claude writes and changes the code.
+
 ## Features
 
 - **Road-based city grid** (48 × 36). Every building must connect by road to the highway. Roads are planned automatically between two clicked tiles, routing around buildings.
