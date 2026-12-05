@@ -634,7 +634,12 @@ public sealed class CityView : Control
             }
 
             // "Level up" label rising above the house.
-            var name = b.Type == BuildingType.House ? HouseLevels.Names[b.Level] : $"{FacilityLevels.Names[b.Level]} {b.Def.Name}";
+            var name = b.Type switch
+            {
+                BuildingType.House => HouseLevels.Names[b.Level],
+                BuildingType.Warehouse => $"{b.Def.Name} Lv {b.Level}", // no level names, up to Lv 5
+                _ => $"{FacilityLevels.Names[b.Level]} {b.Def.Name}"
+            };
             DrawText(ctx, $"★ {name}!", new Point(c.X, r.Top - 6 - t * 18), 12,
                 new SolidColorBrush(Color.FromArgb(alpha, 255, 230, 120)),
                 new SolidColorBrush(Color.FromArgb((byte)(alpha * 0.7), 0, 0, 0)));

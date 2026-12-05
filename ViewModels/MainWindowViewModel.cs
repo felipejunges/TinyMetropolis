@@ -1873,9 +1873,13 @@ public partial class MainWindowViewModel : ViewModelBase
         if (SelectedBuilding == null) return;
         var b = SelectedBuilding;
         if (City.TryUpgrade(b, out var error))
-            Log(b.Type == BuildingType.House
-                ? $"🏠 House upgraded to {HouseLevels.Names[b.Level]} (Lv {b.Level})!"
-                : $"⬆ {b.Def.Name} upgraded to {FacilityLevels.Names[b.Level]} (Lv {b.Level})!");
+            Log(b.Type switch
+            {
+                BuildingType.House => $"🏠 House upgraded to {HouseLevels.Names[b.Level]} (Lv {b.Level})!",
+                // Warehouses have their own levels (up to WarehouseLevels.MaxLevel) and no level names.
+                BuildingType.Warehouse => $"⬆ Warehouse upgraded to Lv {b.Level} ({WarehouseLevels.Capacity(b.Level)} items)!",
+                _ => $"⬆ {b.Def.Name} upgraded to {FacilityLevels.Names[b.Level]} (Lv {b.Level})!"
+            });
         else
             Log(error!);
     }
