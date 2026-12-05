@@ -1521,7 +1521,8 @@ public partial class MainWindowViewModel : ViewModelBase
     }
 
     /// <summary>
-    /// Warehouse tab: items already unlocked, plus anything in stock (e.g. special items);
+    /// Warehouse tab: items already unlocked plus every special item (warehouse upgrades need them all,
+    /// so a missing one must still be listed), and anything in stock;
     /// only the ones in stock when <see cref="WarehouseOnlyInStock"/> is on.
     /// </summary>
     private void RefreshStock()
@@ -1529,7 +1530,7 @@ public partial class MainWindowViewModel : ViewModelBase
         var level = City.Level;
         Stock.Clear();
         foreach (var item in ItemResolver.All.Where(i => City.Count(i) > 0 ||
-                     (!WarehouseOnlyInStock && i is not SpecialItem && i.UnlockLevel <= level)))
+                     (!WarehouseOnlyInStock && (i is SpecialItem || i.UnlockLevel <= level))))
         {
             var it = item;
             Stock.Add(new StockViewModel(it, City.Count(it), () => City.TrySell(it)));
