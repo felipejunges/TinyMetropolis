@@ -7,7 +7,8 @@ namespace TinyMetropolis.Models;
 
 public sealed class SaveData
 {
-    public int Version { get; set; } = 10;
+    /// <summary>11: warehouse levels add 10 capacity (they added 20 before; see WarehouseLevels.FromOldLevel).</summary>
+    public int Version { get; set; } = 11;
     public string? CityName { get; set; }
 
     // Summary shown on the start screen (not needed to restore the game).

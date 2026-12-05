@@ -1866,6 +1866,8 @@ public sealed partial class City
 
             var b = AddBuilding(sb.Type, sb.X, sb.Y, sb.IsHighway);
             b.Level = Math.Clamp(sb.Level, b.Type == BuildingType.House ? 0 : 1, b.MaxLevel);
+            if (b.Type == BuildingType.Warehouse && data.Version < WarehouseLevels.TenPerLevelSaveVersion)
+                b.Level = WarehouseLevels.FromOldLevel(b.Level); // keeps the capacity it had
             b.NextUpgradeTime = sb.NextUpgradeTime;
             b.RequestReadyTime = sb.RequestReadyTime;
             b.SickUntil = sb.SickUntil;
@@ -2018,7 +2020,8 @@ public sealed partial class City
             sb.AppendLine();
             sb.AppendLine($"Next: Lv {n} → {WarehouseLevels.Capacity(n)} items");
             sb.AppendLine($"  Cost: ${WarehouseLevels.UpgradeCost(n):N0}");
-            sb.AppendLine("  Items: see the list below");
+            sb.AppendLine($"  Items: {WarehouseLevels.SpecialItemsPerUpgrade(n)} of each special item (see the list below)");
+            sb.AppendLine($"  1 of each up to {WarehouseLevels.FirstItemBand} items, +1 every {WarehouseLevels.ItemBandSize} items more");
             sb.AppendLine($"  Special items come from house evolutions: {HouseLevels.SpecialItemChanceText}.");
         }
 

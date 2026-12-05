@@ -153,15 +153,36 @@ public static class Happiness
 /// <summary>Warehouse levels: more capacity, paid with money and special items. There is no maximum level.</summary>
 public static class WarehouseLevels
 {
-    public static int Capacity(int level) => 40 + 20 * (Math.Max(level, 1) - 1);
-    public static int UpgradeCost(int nextLevel) => 2000 * (nextLevel - 1);
+    /// <summary>Capacity added by each level.</summary>
+    public const int CapacityPerLevel = 10;
 
-    /// <summary>Special items needed for every upgrade: this many of each.</summary>
-    public const int SpecialItemsPerUpgrade = 2;
+    public static int Capacity(int level) => 40 + CapacityPerLevel * (Math.Max(level, 1) - 1);
 
-    /// <summary>Special items needed to reach a level (the same for every level).</summary>
+    /// <summary>$50 per item of the capacity above the first level (the same money per capacity as the old +20 levels).</summary>
+    public static int UpgradeCost(int nextLevel) => 500 * (nextLevel - 1);
+
+    /// <summary>Save version from which warehouse levels add <see cref="CapacityPerLevel"/> (before: +20 per level).</summary>
+    public const int TenPerLevelSaveVersion = 11;
+
+    /// <summary>Level, in the +10 scale, of a warehouse saved at an old (+20) level: same capacity.</summary>
+    public static int FromOldLevel(int oldLevel) => 1 + 2 * (Math.Max(oldLevel, 1) - 1);
+
+    /// <summary>Up to this capacity an upgrade takes 1 of each special item.</summary>
+    public const int FirstItemBand = 100;
+
+    /// <summary>Every further band of this much capacity takes one more of each (101–150: 2, 151–200: 3, …).</summary>
+    public const int ItemBandSize = 50;
+
+    /// <summary>Of each special item, to upgrade to a level: set by the capacity that level reaches.</summary>
+    public static int SpecialItemsPerUpgrade(int nextLevel)
+    {
+        var capacity = Capacity(nextLevel);
+        return capacity <= FirstItemBand ? 1 : 1 + (capacity - FirstItemBand + ItemBandSize - 1) / ItemBandSize;
+    }
+
+    /// <summary>Special items needed to reach a level: <see cref="SpecialItemsPerUpgrade"/> of each.</summary>
     public static (IItem Item, int Quantity)[] UpgradeItems(int nextLevel) =>
-        Specials.All.Select(s => (s, SpecialItemsPerUpgrade)).ToArray();
+        Specials.All.Select(s => (s, SpecialItemsPerUpgrade(nextLevel))).ToArray();
 }
 
 /// <summary>Running cost of power plants, water pumps and sewage plants: base upkeep + a price per unit actually used.</summary>
