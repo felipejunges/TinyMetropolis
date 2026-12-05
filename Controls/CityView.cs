@@ -173,6 +173,7 @@ public sealed class CityView : Control
         var y1 = Math.Min(City.Height, (int)Math.Ceiling(view.Bottom / T));
         for (var x = x0; x <= x1; x++) ctx.DrawLine(GridPen, new Point(x * T, y0 * T), new Point(x * T, y1 * T));
         for (var y = y0; y <= y1; y++) ctx.DrawLine(GridPen, new Point(x0 * T, y * T), new Point(x1 * T, y * T));
+        DrawLand(ctx, city, view);
 
         var margin = view.Inflate(2 * T); // badges and stars stick out of the footprint a little
         foreach (var b in city.Buildings)
@@ -874,10 +875,64 @@ public sealed class CityView : Control
         DrawText(ctx, label, new Point(r.Center.X, r.Y + r.Height * 0.42), 9, Brushes.White);
     }
 
+    private static readonly IBrush NotOwnedShade = new SolidColorBrush(Color.FromArgb(150, 15, 25, 15));
+    private static readonly IBrush BuyableShade = new SolidColorBrush(Color.FromArgb(60, 240, 200, 80));
+    private static readonly Pen BuyablePen = new(new SolidColorBrush(Color.FromArgb(200, 240, 200, 80)), 1.5, DashStyle.Dash);
+    private static readonly Pen LandEdgePen = new(new SolidColorBrush(Color.FromArgb(220, 240, 200, 80)), 2);
+
+    private static Rect PlotRect(int px, int py) =>
+        new(px * LandRules.PlotSize * T, py * LandRules.PlotSize * T, LandRules.PlotSize * T, LandRules.PlotSize * T);
+
+    /// <summary>Land the city doesn't own is shaded, with a line along the border; with the Expand tool, plots that can be bought are marked.</summary>
+    private void DrawLand(DrawingContext ctx, City city, Rect view)
+    {
+        var expanding = _vm?.SelectedTool.Kind == ToolKind.Expand;
+        var size = LandRules.PlotSize * T;
+        var px0 = Math.Max(0, (int)(view.Left / size));
+        var px1 = Math.Min(LandRules.PlotsX - 1, (int)(view.Right / size));
+        var py0 = Math.Max(0, (int)(view.Top / size));
+        var py1 = Math.Min(LandRules.PlotsY - 1, (int)(view.Bottom / size));
+        for (var px = px0; px <= px1; px++)
+        for (var py = py0; py <= py1; py++)
+        {
+            var r = PlotRect(px, py);
+            if (!city.IsPlotOwned(px, py))
+            {
+                ctx.FillRectangle(NotOwnedShade, r);
+                var nextToCity = city.IsPlotOwned(px - 1, py) || city.IsPlotOwned(px + 1, py) ||
+                                 city.IsPlotOwned(px, py - 1) || city.IsPlotOwned(px, py + 1);
+                if (expanding && nextToCity)
+                {
+                    ctx.FillRectangle(BuyableShade, r);
+                    ctx.DrawRectangle(null, BuyablePen, r.Deflate(2));
+                }
+
+                continue;
+            }
+
+            // Border of the city's land.
+            if (City.PlotInBounds(px - 1, py) && !city.IsPlotOwned(px - 1, py)) ctx.DrawLine(LandEdgePen, r.TopLeft, r.BottomLeft);
+            if (City.PlotInBounds(px + 1, py) && !city.IsPlotOwned(px + 1, py)) ctx.DrawLine(LandEdgePen, r.TopRight, r.BottomRight);
+            if (City.PlotInBounds(px, py - 1) && !city.IsPlotOwned(px, py - 1)) ctx.DrawLine(LandEdgePen, r.TopLeft, r.TopRight);
+            if (City.PlotInBounds(px, py + 1) && !city.IsPlotOwned(px, py + 1)) ctx.DrawLine(LandEdgePen, r.BottomLeft, r.BottomRight);
+        }
+    }
+
     private void DrawGhost(DrawingContext ctx, City city)
     {
         if (_vm == null || _hover is not { } h) return;
         var tool = _vm.SelectedTool;
+
+        if (tool.Kind == ToolKind.Expand)
+        {
+            var (px, py) = City.PlotOf(h.X, h.Y);
+            var plot = PlotRect(px, py);
+            var expandError = city.CheckExpand(px, py);
+            ctx.FillRectangle(new SolidColorBrush(expandError == null ? Color.FromArgb(90, 80, 255, 80) : Color.FromArgb(90, 255, 60, 60)), plot);
+            ctx.DrawRectangle(null, new Pen(Brushes.White, 2), plot);
+            DrawHint(ctx, expandError ?? $"Buy this land ({LandRules.PlotCostText}) — click", new Rect(h.X * T, h.Y * T, T, T));
+            return;
+        }
 
         if (tool.Kind == ToolKind.Bulldoze)
         {

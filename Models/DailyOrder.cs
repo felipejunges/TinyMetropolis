@@ -60,6 +60,9 @@ public static class OrderRules
 
     public const double SpecialItemChance = 0.25;
 
+    /// <summary>Expansion items given with every delivery (always), each one picked at random from <see cref="Catalog.Expansions.All"/>.</summary>
+    public const int ExpansionItemsPerOrder = 1;
+
     /// <summary>Real seconds after which the truck counts as parked even if it never arrived on the map.</summary>
     public static readonly TimeSpan TruckArrivalTimeout = TimeSpan.FromSeconds(90);
 

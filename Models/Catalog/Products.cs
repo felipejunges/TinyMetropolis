@@ -9,7 +9,7 @@ namespace TinyMetropolis.Models.Catalog;
 /// Order matters: a product must be declared after the products it requires.</summary>
 public static class Products
 {
-    private static readonly int Offset = Materials.All.Length + Specials.All.Length;
+    private static readonly int Offset = Materials.All.Length + Specials.All.Length + Expansions.All.Length;
 
     private static IItem P(int order, string code, string name, string group, int minutes, int level, int value,
         params (IItem, int)[] requirements) =>

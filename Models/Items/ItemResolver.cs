@@ -11,6 +11,7 @@ public static class ItemResolver
     /// <summary>Every item of the game, in display order.</summary>
     public static readonly IReadOnlyList<IItem> All = Materials.All
         .Concat(Specials.All)
+        .Concat(Expansions.All)
         .Concat(Products.All)
         .OrderBy(i => i.Order)
         .ToList();

@@ -28,7 +28,9 @@ public enum ToolKind
 {
     Select,
     Build,
-    Bulldoze
+    Bulldoze,
+    /// <summary>Buy a land plot next to the city (<see cref="LandRules"/>).</summary>
+    Expand
 }
 
 public sealed partial class ToolItem : ObservableObject
@@ -314,8 +316,10 @@ public sealed class StockViewModel
         Image = ItemImages.Get(item);
         Count = count;
         var factory = FactoryCatalog.All.FirstOrDefault(f => f.CanMake(item));
-        Info = item is SpecialItem
-            ? $"Special · given when a house evolves ({HouseLevels.SpecialItemChanceText}) · upgrades warehouses"
+        Info = item is SpecialItem special
+            ? (Expansions.All.Contains(item)
+                ? $"{special.Group} · one comes with every delivered daily order · {special.Use} ({LandRules.PlotCostText} per plot)"
+                : $"{special.Group} · given when a house evolves ({HouseLevels.SpecialItemChanceText}) · {special.Use}")
             : $"{item.Group} · made at {factory?.Name} · {item.RequirementsText()}";
         SellText = $"Sell ${item.Value:N0}";
         CanSell = count > 0;
@@ -598,7 +602,9 @@ public partial class MainWindowViewModel : ViewModelBase
         {
             new("🛠 Tools",
                 new ToolItem(ToolKind.Select, null, "Select", "Inspect / produce / upgrade", Colors.SlateGray),
-                new ToolItem(ToolKind.Bulldoze, null, "Bulldoze", "Demolish (no refund)", Colors.IndianRed)),
+                new ToolItem(ToolKind.Bulldoze, null, "Bulldoze", "Demolish (no refund)", Colors.IndianRed),
+                new ToolItem(ToolKind.Expand, null, "Expand land",
+                    $"Buy a {LandRules.PlotSize}x{LandRules.PlotSize} plot next to the city: {LandRules.PlotCostText}", Colors.SaddleBrown)),
             new("🛣 Roads", Build(BuildingType.Road)),
             new("🏠 Residential", Build(BuildingType.House)),
             new("🏭 Industry",
@@ -723,7 +729,7 @@ public partial class MainWindowViewModel : ViewModelBase
         OnAlert(names.Count == 1
             ? $"🎁 You got a special item: {special.Name}! (the residents of the evolved {HouseLevels.Names[house.Level]} gave it)"
             : $"🎁 You got {names.Count} special items: {string.Join(", ", names)}!", -1, -1);
-        ToastHint = "Special items upgrade warehouses · click to open the warehouse";
+        ToastHint = FoundItemsHint;
         ToastBackground = SuccessBackground;
         ToastBorder = SuccessBorder;
         _toastSpecials.AddRange(names);
@@ -732,11 +738,13 @@ public partial class MainWindowViewModel : ViewModelBase
 
     private bool _toastOpensWarehouse;
 
+    private const string FoundItemsHint = "Special items upgrade warehouses · click to open the warehouse";
+
     /// <summary>December 25 gift: green pop-up; clicking opens the warehouse tab.</summary>
     private void OnChristmasGift(IItem gift)
     {
         OnAlert($"🎄 Merry Christmas! The city got a {gift.Name} as a gift!", -1, -1);
-        ToastHint = "Special items upgrade warehouses · click to open the warehouse";
+        ToastHint = FoundItemsHint;
         ToastBackground = SuccessBackground;
         ToastBorder = SuccessBorder;
         _toastOpensWarehouse = true;
@@ -1194,7 +1202,7 @@ public partial class MainWindowViewModel : ViewModelBase
             var streak = City.StreakIfDelivered;
             OrderRewardText = $"Reward: ${City.OrderCashReward:N0}" +
                               (streak > 1 ? $" (+{OrderRules.StreakBonus(streak):P0} streak bonus)" : "") +
-                              $" · 🏆 1 trophy · {OrderRules.SpecialItemChance:P0} chance of a special item";
+                              $" · 🏆 1 trophy · 🗺 {OrderRules.ExpansionItemsPerOrder} expansion item (random) · {OrderRules.SpecialItemChance:P0} chance of a special item";
             var error = City.CheckDeliverOrder();
             CanDeliverOrder = error == null;
             OrderHint = error ?? "Everything is in the warehouse — deliver it!";
@@ -1704,6 +1712,14 @@ public partial class MainWindowViewModel : ViewModelBase
                 break;
             }
 
+            case ToolKind.Expand:
+            {
+                if (isDrag) break;
+                var (px, py) = City.PlotOf(x, y);
+                if (!City.TryExpand(px, py, out var error)) LogOnce(error!);
+                break;
+            }
+
             case ToolKind.Build when SelectedTool.BuildType == BuildingType.Road:
                 if (!isDrag) HandleRoadClick(x, y);
                 break;
@@ -1773,6 +1789,12 @@ public partial class MainWindowViewModel : ViewModelBase
             if (City.At(x, y) is { } b && b.Type != BuildingType.Road)
             {
                 LogOnce("A road can't start on a building");
+                return;
+            }
+
+            if (!City.IsOwned(x, y))
+            {
+                LogOnce(City.NotOwnedText);
                 return;
             }
 

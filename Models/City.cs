@@ -69,6 +69,7 @@ public sealed partial class City
         var y = Height / 2;
         for (var x = 0; x < 4; x++)
             AddBuilding(BuildingType.Road, x, y, isHighway: true);
+        GrantInitialLand();
         Recompute();
     }
 
@@ -96,6 +97,7 @@ public sealed partial class City
         AutoBuildEnabled = false;
         ClearOrders();
         ClearOvertime();
+        ClearLand();
     }
 
     public IReadOnlyList<Building> Buildings => _buildings;
@@ -119,6 +121,9 @@ public sealed partial class City
 
     private string MissingText(IEnumerable<(IItem Item, int Quantity)> items) => string.Join(", ",
         items.Where(i => Count(i.Item) < i.Quantity).Select(i => $"{i.Quantity - Count(i.Item)} {i.Item.Name}"));
+
+    /// <summary>"upgrades warehouses", "expands the city's land", … for found items.</summary>
+    public static string UseOf(IItem item) => (item as SpecialItem)?.Use ?? "can be sold";
 
     private void Take(IEnumerable<(IItem Item, int Quantity)> items)
     {
@@ -298,6 +303,8 @@ public sealed partial class City
 
     // ------------------------------------------------------------------ queries
 
+    public const string NotOwnedText = "Not the city's land — buy it with 🗺 Expand land";
+
     public static bool InBounds(int x, int y) => x >= 0 && y >= 0 && x < Width && y < Height;
 
     public Building? At(int x, int y) => InBounds(x, y) ? _grid[x, y] : null;
@@ -334,7 +341,7 @@ public sealed partial class City
     /// </summary>
     public List<(int X, int Y)>? PlanRoad((int X, int Y) from, (int X, int Y) to)
     {
-        bool Passable(int x, int y) => InBounds(x, y) && (_grid[x, y] == null || IsRoad(x, y));
+        bool Passable(int x, int y) => IsOwned(x, y) && (_grid[x, y] == null || IsRoad(x, y));
         if (!Passable(from.X, from.Y) || !Passable(to.X, to.Y)) return null;
 
         (int DX, int DY)[] dirs = { (1, 0), (-1, 0), (0, 1), (0, -1) };
@@ -391,7 +398,7 @@ public sealed partial class City
 
     public string? CheckRoadPath(List<(int X, int Y)>? path)
     {
-        if (path == null) return "No route: the way is blocked by buildings";
+        if (path == null) return "No route: the way is blocked by buildings or by land the city doesn't own";
         var tiles = NewRoadTiles(path);
         if (tiles == 0) return "There is already a road here";
         var cost = tiles * Defs.Get(BuildingType.Road).Cost;
@@ -442,6 +449,9 @@ public sealed partial class City
         var def = Defs.Get(type);
         if (x < 0 || y < 0 || x + def.Width > Width || y + def.Height > Height)
             return "Out of the map";
+
+        if (!IsOwned(x, y, def.Width, def.Height))
+            return NotOwnedText;
 
         for (var i = x; i < x + def.Width; i++)
         for (var j = y; j < y + def.Height; j++)
@@ -752,7 +762,7 @@ public sealed partial class City
         {
             var special = Specials.All[_rng.Next(Specials.All.Length)];
             Inventory[special.Code] = Count(special) + 1;
-            RaiseMessage($"🎁 The happy residents at ({b.X},{b.Y}) gave the city a {special.Name}! Use it to upgrade warehouses.");
+            RaiseMessage($"🎁 The happy residents at ({b.X},{b.Y}) gave the city a {special.Name}! It {UseOf(special)}.");
             SpecialFound?.Invoke(special, b);
         }
 
@@ -1125,7 +1135,7 @@ public sealed partial class City
     {
         var gift = Specials.All[_rng.Next(Specials.All.Length)];
         Inventory[gift.Code] = Count(gift) + 1;
-        RaiseMessage($"🎄 Merry Christmas! The city got a {gift.Name} as a gift. Use it to upgrade warehouses.");
+        RaiseMessage($"🎄 Merry Christmas! The city got a {gift.Name} as a gift. It {UseOf(gift)}.");
         if (_offline != null) _offline.Gifts.Add(gift.Name);
         else ChristmasGift?.Invoke(gift);
         RaiseChanged();
@@ -1775,6 +1785,7 @@ public sealed partial class City
         Inventory = Inventory.Where(i => i.Value > 0).ToDictionary(i => i.Key, i => i.Value),
         Xp = Xp,
         SewageGraceUntil = SewageGraceUntil,
+        OwnedLand = SaveLand(),
         DailyOrder = SaveOrder(),
         Trophies = Trophies,
         OrderStreak = OrderStreak,
@@ -1885,6 +1896,7 @@ public sealed partial class City
         foreach (var house in _buildings.Where(h => h.Type == BuildingType.House && CooldownLeft(h) > 0))
             house.UpgradeRequest.Clear();
         FillMissingRequests();
+        RestoreLand(data);
 
         Recompute();
     }

@@ -44,6 +44,8 @@ public sealed class SaveData
 
     /// <summary>Game time until which buildings work without sewage treatment (null in older saves).</summary>
     public double? SewageGraceUntil { get; set; }
+    /// <summary>Plots the city owns, as [plotX, plotY] (null in older saves: see City.RestoreLand).</summary>
+    public List<int[]>? OwnedLand { get; set; }
     public List<SavedBuilding> Buildings { get; set; } = new();
     public DayLedger? FinanceToday { get; set; }
     public List<DayLedger>? FinanceHistory { get; set; }
