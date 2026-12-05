@@ -1145,7 +1145,7 @@ public partial class MainWindowViewModel : ViewModelBase
     {
         OvertimeText = $"{OvertimeRules.Text(City.Overtime)}/{OvertimeRules.Max}";
         OvertimeTooltip = "Overtime: spend it on a factory slot to rush (finish at once) the item in production. " +
-                          $"Costs {OvertimeRules.Text(1)}–{OvertimeRules.MaxCost} by production time left; " +
+                          $"Costs {OvertimeRules.Text(OvertimeRules.PointsPerTier)}–{OvertimeRules.MaxCost} by production time left; " +
                           $"+1 every {OvertimeRules.RefillEvery.TotalHours:0}h on your computer's clock, max {OvertimeRules.Max}.\n" +
                           (City.OvertimeFull ? "The pool is full: points earned now are lost — use some!"
                               : $"Next point in {City.RealTimeText(City.NextOvertimeIn(DateTime.UtcNow))}.");
