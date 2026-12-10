@@ -43,6 +43,14 @@ public sealed class CityView : Control
     private bool _panning;
     private ScrollViewer? _scroller;
 
+    // Hold the left click on a construction (Select tool) to lift it and drag it to another place.
+    private static readonly TimeSpan HoldDelay = TimeSpan.FromMilliseconds(450);
+    private const double HoldSlop = 6; // pixels the mouse may wander before the hold is dropped
+    private DispatcherTimer? _holdTimer;
+    private Point _holdPoint;
+    private (int X, int Y) _holdTile;
+    private bool _holdDragging;
+
     // Road preview cache: PlanRoad searches the whole map, so don't repeat it every frame.
     private ((int X, int Y) Start, (int X, int Y) End, int Version)? _roadKey;
     private List<(int X, int Y)>? _roadPath;
@@ -86,10 +94,35 @@ public sealed class CityView : Control
         if (!props.IsLeftButtonPressed) return;
         var tile = TileAt(e.GetPosition(this));
         if (!City.InBounds(tile.X, tile.Y)) return;
+        var wasMoving = _vm.MovingBuilding != null;
         _vm.HandleTileAction(tile.X, tile.Y, false);
         _lastDragTile = tile;
+        if (!wasMoving && _vm.SelectedTool.Kind == ToolKind.Select && _vm.City.At(tile.X, tile.Y) != null)
+            StartHold(e.GetPosition(this), tile);
         e.Pointer.Capture(this);
         e.Handled = true;
+    }
+
+    private void StartHold(Point point, (int X, int Y) tile)
+    {
+        _holdPoint = point;
+        _holdTile = tile;
+        _holdTimer ??= new DispatcherTimer { Interval = HoldDelay };
+        _holdTimer.Tick -= OnHoldElapsed;
+        _holdTimer.Tick += OnHoldElapsed;
+        _holdTimer.Stop();
+        _holdTimer.Start();
+    }
+
+    private void StopHold() => _holdTimer?.Stop();
+
+    private void OnHoldElapsed(object? sender, EventArgs e)
+    {
+        StopHold();
+        if (_vm == null || !_vm.TryStartHoldMove(_holdTile.X, _holdTile.Y)) return;
+        _holdDragging = true;
+        Cursor = new Cursor(StandardCursorType.DragMove);
+        InvalidateVisual();
     }
 
     protected override void OnPointerMoved(PointerEventArgs e)
@@ -111,6 +144,11 @@ public sealed class CityView : Control
 
         var tile = TileAt(e.GetPosition(this));
         _hover = City.InBounds(tile.X, tile.Y) ? tile : null;
+        if (_holdTimer is { IsEnabled: true })
+        {
+            var d = e.GetPosition(this) - _holdPoint;
+            if (Math.Abs(d.X) + Math.Abs(d.Y) > HoldSlop) StopHold(); // moving early = a normal click, not a hold
+        }
 
         var dragTool = _vm.SelectedTool.Kind == ToolKind.Bulldoze;
         if (dragTool && _lastDragTile is { } last && e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
@@ -141,9 +179,33 @@ public sealed class CityView : Control
             Cursor = null;
         }
 
-        if (e.InitialPressMouseButton == MouseButton.Left) _vm?.EndTileStroke();
+        if (e.InitialPressMouseButton == MouseButton.Left)
+        {
+            StopHold();
+            if (_holdDragging)
+            {
+                _holdDragging = false;
+                Cursor = null;
+                var tile = TileAt(e.GetPosition(this));
+                if (City.InBounds(tile.X, tile.Y)) _vm?.PlaceMoving(tile.X, tile.Y, true);
+                else _vm?.CancelMove();
+            }
+
+            _vm?.EndTileStroke();
+        }
         _lastDragTile = null;
         e.Pointer.Capture(null);
+    }
+
+    /// <summary>The drag was interrupted (e.g. another window took the mouse): a lifted construction goes back.</summary>
+    protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
+    {
+        base.OnPointerCaptureLost(e);
+        StopHold();
+        if (!_holdDragging) return;
+        _holdDragging = false;
+        Cursor = null;
+        _vm?.CancelMove();
     }
 
     protected override void OnPointerExited(PointerEventArgs e)
@@ -943,7 +1005,7 @@ public sealed class CityView : Control
             return;
         }
 
-        if (tool.Kind == ToolKind.Move)
+        if (_vm.MovingBuilding != null)
         {
             DrawMoveGhost(ctx, city, h);
             return;
@@ -986,26 +1048,10 @@ public sealed class CityView : Control
 
     private static readonly Pen MoveFromPen = new(Brushes.Gold, 2, DashStyle.Dash);
 
-    /// <summary>Move tool: before the pick, the construction under the mouse; after it, its old place and the new one.</summary>
+    /// <summary>A construction in hand: its old place (dashed) and where it would go, green or red with the reason.</summary>
     private void DrawMoveGhost(DrawingContext ctx, City city, (int X, int Y) hover)
     {
-        if (_vm!.MovingBuilding is not { } moving || !city.Buildings.Contains(moving))
-        {
-            var hoverRect = new Rect(hover.X * T, hover.Y * T, T, T);
-            if (city.At(hover.X, hover.Y) is not { } b)
-            {
-                ctx.DrawRectangle(null, new Pen(Brushes.White, 1), hoverRect);
-                DrawHint(ctx, "Click a construction to move it (free)", hoverRect);
-                return;
-            }
-
-            var pickError = city.CheckMoveSource(b);
-            var footprint = Footprint(b);
-            ctx.FillRectangle(new SolidColorBrush(pickError == null ? Color.FromArgb(90, 80, 160, 255) : Color.FromArgb(90, 255, 60, 60)), footprint);
-            ctx.DrawRectangle(null, new Pen(Brushes.White, 1.5), footprint);
-            DrawHint(ctx, pickError ?? $"Click to pick up the {b.DisplayName}", footprint);
-            return;
-        }
+        if (_vm!.MovingBuilding is not { } moving || !city.Buildings.Contains(moving)) return;
 
         ctx.DrawRectangle(null, MoveFromPen, Footprint(moving).Deflate(1));
         var (x, y) = _vm.MoveTarget(hover.X, hover.Y);
@@ -1014,7 +1060,8 @@ public sealed class CityView : Control
         var error = same ? null : city.CheckMove(moving, x, y);
         ctx.FillRectangle(new SolidColorBrush(error == null ? Color.FromArgb(120, 80, 255, 80) : Color.FromArgb(120, 255, 60, 60)), rect);
         ctx.DrawRectangle(null, new Pen(Brushes.White, 1.5), rect);
-        DrawHint(ctx, same ? "Click to put it back · Esc cancels" : error ?? "Click to move here (free) · Esc cancels", rect);
+        var verb = _holdDragging ? "Release" : "Click";
+        DrawHint(ctx, same ? $"{verb} to put it back · Esc cancels" : error ?? $"{verb} to move here (free) · Esc cancels", rect);
     }
 
     /// <summary>Two-click road preview: start marker, planned route, cost or problem.</summary>

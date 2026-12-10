@@ -29,8 +29,6 @@ public enum ToolKind
     Select,
     Build,
     Bulldoze,
-    /// <summary>Pick up a construction, then click its new place (free; see City.TryMove).</summary>
-    Move,
     /// <summary>Buy a land plot next to the city (<see cref="LandRules"/>).</summary>
     Expand
 }
@@ -630,7 +628,6 @@ public partial class MainWindowViewModel : ViewModelBase
             new("🛠 Tools",
                 new ToolItem(ToolKind.Select, null, "Select", "Inspect / produce / upgrade", Colors.SlateGray),
                 new ToolItem(ToolKind.Bulldoze, null, "Bulldoze", "Demolish (no refund)", Colors.IndianRed),
-                new ToolItem(ToolKind.Move, null, "Move", "Pick up a construction, then click its new place (free)", Colors.SteelBlue),
                 new ToolItem(ToolKind.Expand, null, "Expand land",
                     $"Buy a {LandRules.PlotSize}x{LandRules.PlotSize} plot next to the city: {LandRules.PlotCostText}", Colors.SaddleBrown)),
             new("🛣 Roads", Build(BuildingType.Road)),
@@ -1799,6 +1796,12 @@ public partial class MainWindowViewModel : ViewModelBase
     /// <summary>Called by the map when the user clicks (or drags over) a tile.</summary>
     public void HandleTileAction(int x, int y, bool isDrag)
     {
+        if (MovingBuilding != null)
+        {
+            if (!isDrag) PlaceMoving(x, y, false); // the inspector's Move button: this click puts it down
+            return;
+        }
+
         switch (SelectedTool.Kind)
         {
             case ToolKind.Select:
@@ -1818,10 +1821,6 @@ public partial class MainWindowViewModel : ViewModelBase
                 else if (!isDrag) Log(error!);
                 break;
             }
-
-            case ToolKind.Move:
-                if (!isDrag) HandleMoveClick(x, y);
-                break;
 
             case ToolKind.Expand:
             {
@@ -1850,7 +1849,8 @@ public partial class MainWindowViewModel : ViewModelBase
         }
     }
 
-    // ---- Move tool: the first click picks a construction up, the second puts it down (free).
+    // ---- Moving (free): hold the click on a construction (Select tool), drag it and release; or the inspector's
+    // Move button, then click the new place. Either way, Esc / right-click puts it back.
 
     /// <summary>Construction being moved (the map draws it following the mouse), or null.</summary>
     public Building? MovingBuilding { get; private set; }
@@ -1868,42 +1868,54 @@ public partial class MainWindowViewModel : ViewModelBase
         RedrawRequested?.Invoke();
     }
 
-    private void HandleMoveClick(int x, int y)
+    /// <summary>Called by the map when the click is held on (x, y): lifts the construction there. False if nothing moves.</summary>
+    public bool TryStartHoldMove(int x, int y)
     {
-        if (MovingBuilding is not { } moving)
-        {
-            if (City.At(x, y) is not { } b) return;
-            if (City.CheckMoveSource(b) is { } sourceError) LogOnce(sourceError);
-            else PickUp(b, x, y);
-            return;
-        }
+        if (SelectedTool.Kind != ToolKind.Select || MovingBuilding != null) return false;
+        if (City.At(x, y) is not { } b || City.CheckMoveSource(b) != null) return false;
+        SelectedBuilding = b;
+        PickUp(b, x, y);
+        return true;
+    }
 
+    /// <summary>Puts the construction down with the mouse on (x, y). Held drag: a failed drop puts it back.
+    /// Button mode: it stays in hand so the player can try another place.</summary>
+    public void PlaceMoving(int x, int y, bool fromHold)
+    {
+        if (MovingBuilding is not { } moving) return;
         var (tx, ty) = MoveTarget(x, y);
         if (tx == moving.X && ty == moving.Y)
         {
-            MovingBuilding = null; // put back where it was
-            RedrawRequested?.Invoke();
+            CancelMove(); // put back where it was
             return;
         }
 
         if (!City.TryMove(moving, tx, ty, out var error))
         {
             LogOnce(error!);
+            if (fromHold) CancelMove();
             return;
         }
 
-        // One move per pick: back to Select, with the moved construction in the inspector.
-        SelectedTool = Tools[0];
+        MovingBuilding = null;
         SelectedBuilding = moving;
+        RefreshSelection();
+        RedrawRequested?.Invoke();
     }
 
-    /// <summary>Inspector button: picks the selected construction up by its center.</summary>
+    public void CancelMove()
+    {
+        MovingBuilding = null;
+        RedrawRequested?.Invoke();
+    }
+
+    /// <summary>Inspector button: picks the selected construction up by its center; the next click puts it down.</summary>
     [RelayCommand]
     private void MoveSelected()
     {
         if (SelectedBuilding is not { } b) return;
         if (City.CheckMoveSource(b) is { } error) { Log(error); return; }
-        SelectedTool = Tools.First(t => t.Kind == ToolKind.Move);
+        SelectedTool = Tools[0];
         PickUp(b, b.X + (b.Width - 1) / 2, b.Y + (b.Height - 1) / 2);
     }
 
@@ -1960,11 +1972,7 @@ public partial class MainWindowViewModel : ViewModelBase
             return;
         }
 
-        if (MovingBuilding != null)
-        {
-            MovingBuilding = null;
-            RedrawRequested?.Invoke();
-        }
+        if (MovingBuilding != null) CancelMove();
         else if (RoadStart != null) RoadStart = null;
         else SelectedTool = Tools[0];
     }
