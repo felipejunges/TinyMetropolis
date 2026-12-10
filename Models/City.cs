@@ -1201,11 +1201,12 @@ public sealed partial class City
     /// <summary>Taxes the houses would pay if the day ended now.</summary>
     public long ExpectedTaxes => _buildings.Where(b => b.Type == BuildingType.House && b.Operational).Sum(b => (long)HouseIncome(b));
 
-    /// <summary>Daily upkeep by category at the current size of the city.</summary>
+    /// <summary>Daily upkeep by category at the current size of the city (roads, services and utilities
+    /// at the <see cref="InfraCostRamp"/> share for the city level).</summary>
     public IEnumerable<(FinanceCategory Category, long Amount)> ExpectedUpkeep =>
         _buildings.Where(b => !b.IsHighway && b.DailyCost > 0 && FinanceInfo.UpkeepOf(b.Type) != null)
             .GroupBy(b => FinanceInfo.UpkeepOf(b.Type)!.Value)
-            .Select(g => (g.Key, g.Sum(b => (long)b.DailyCost)));
+            .Select(g => (g.Key, InfraCostRamp.Paid(g.Key, g.Sum(b => (long)b.DailyCost), Level)));
 
     /// <summary>What a category is expected to bring (+) or cost (-) per day, for recurring items.</summary>
     public long? ExpectedPerDay(FinanceCategory c) => c switch
@@ -2000,6 +2001,9 @@ public sealed partial class City
         else if (b.ServiceCapacity > 0)
             sb.AppendLine($"Cost: ${b.Upkeep} base + ${b.UsageRate:0.####} × {b.ServiceLoad:N0} residents served = ${b.DailyCost}/day");
         else if (b.Upkeep > 0) sb.AppendLine($"Upkeep: ${b.Upkeep}/day");
+        if (InfraCostRamp.Applies(b.Type) && b.DailyCost > 0 && InfraCostRamp.Share(Level) < 1)
+            sb.AppendLine($"  Early-city discount: you pay {InfraCostRamp.Share(Level):P0} = ${InfraCostRamp.Paid(b, Level)}/day " +
+                          $"(free up to city level {InfraCostRamp.FreeUpToLevel}, then rising each level to 100% at level {InfraCostRamp.FullAtLevel})");
 
         if (FacilityLevels.IsUpgradable(b.Type))
         {
