@@ -884,7 +884,17 @@
                     <StackPanel DockPanel.Dock="Top" Spacing="6" Margin="0,0,0,8">
                         <TextBlock FontSize="13" Text="{Binding StorageText, StringFormat='Stored: {0}'}"/>
                         <Button Content="🚚 Send all ready products" Command="{Binding SendAllToWarehouseCommand}"/>
-                        <CheckBox Content="Only with stock" IsChecked="{Binding WarehouseOnlyInStock}" FontSize="13"/>
+                        <Grid ColumnDefinitions="*,Auto,Auto">
+                            <CheckBox Content="Only with stock" IsChecked="{Binding WarehouseOnlyInStock}" FontSize="13"/>
+                            <Button Grid.Column="1" Classes="compact" Content="⊞ Expand all" FontSize="12" Margin="0,0,4,0"
+                                    VerticalAlignment="Center" Command="{Binding ExpandAllStockGroupsCommand}">
+                                <Button.CommandParameter><x:Boolean>True</x:Boolean></Button.CommandParameter>
+                            </Button>
+                            <Button Grid.Column="2" Classes="compact" Content="⊟ Collapse all" FontSize="12"
+                                    VerticalAlignment="Center" Command="{Binding ExpandAllStockGroupsCommand}">
+                                <Button.CommandParameter><x:Boolean>False</x:Boolean></Button.CommandParameter>
+                            </Button>
+                        </Grid>
                     </StackPanel>
                     <ScrollViewer>
                         <ItemsControl ItemsSource="{Binding StockGroups}">

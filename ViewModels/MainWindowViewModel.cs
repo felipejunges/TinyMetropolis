@@ -1645,6 +1645,25 @@ public partial class MainWindowViewModel : ViewModelBase
         var folded = _settings.WarehouseCollapsedGroups;
         if (expanded) folded.Remove(group);
         else if (!folded.Contains(group)) folded.Add(group);
+        if (!_settingAllStockGroups) SaveSettings();
+    }
+
+    private bool _settingAllStockGroups;
+
+    /// <summary>Warehouse window: opens (true) or folds (false) every group; remembered like a single fold.</summary>
+    [RelayCommand]
+    private void ExpandAllStockGroups(bool expand)
+    {
+        _settingAllStockGroups = true;
+        try
+        {
+            foreach (var g in StockGroups) g.IsExpanded = expand;
+        }
+        finally
+        {
+            _settingAllStockGroups = false;
+        }
+
         SaveSettings();
     }
 
