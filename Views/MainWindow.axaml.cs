@@ -17,6 +17,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        AddHandler(KeyDownEvent, OnWindowKeyDown, RoutingStrategies.Bubble, handledEventsToo: true);
     }
 
     private MainWindowViewModel? Vm => DataContext as MainWindowViewModel;
@@ -50,14 +51,18 @@ public partial class MainWindow : Window
         }
     }
 
-    protected override void OnKeyDown(KeyEventArgs e)
+    // Listens even when a focused control (e.g. an Auto-build number box) already handled the key,
+    // so Esc and the F5/F6 shortcuts always work.
+    private void OnWindowKeyDown(object? sender, KeyEventArgs e)
     {
-        base.OnKeyDown(e);
-        if (e.Key == Key.Escape && Vm is { } vm)
+        if (Vm is not { } vm) return;
+        if (e.Key == Key.Escape)
         {
             vm.CancelTool();
             e.Handled = true;
         }
+        else if (vm.HandleShortcut(e.Key))
+            e.Handled = true;
     }
 
     protected override void OnClosing(WindowClosingEventArgs e)

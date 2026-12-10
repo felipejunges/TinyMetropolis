@@ -307,7 +307,7 @@ public sealed partial class SlotViewModel : ObservableObject
     private static readonly IBrush WarningBrush = new SolidColorBrush(Color.Parse("#FF4D3D"));
 }
 
-/// <summary>A collapsible group of items (<c>IItem.Group</c>) in the warehouse tab.</summary>
+/// <summary>A collapsible group of items (<c>IItem.Group</c>) in the warehouse window.</summary>
 public sealed partial class StockGroupViewModel : ObservableObject
 {
     private readonly Action<string, bool> _expandedChanged;
@@ -330,7 +330,7 @@ public sealed partial class StockGroupViewModel : ObservableObject
     partial void OnIsExpandedChanged(bool value) => _expandedChanged(Name, value);
 }
 
-/// <summary>One item line in the warehouse tab.</summary>
+/// <summary>One item line in the warehouse window.</summary>
 public sealed class StockViewModel
 {
     public StockViewModel(IItem item, int count, Action sell)
@@ -463,6 +463,7 @@ public partial class MainWindowViewModel : ViewModelBase
         while (SavedCities.Any(c => c.Name == NewCityName)) NewCityName = $"City {++n}";
         IsStartScreenVisible = true;
         IsAutoBuildVisible = false; // its rows belong to the city being left
+        IsWarehouseVisible = false;
         IsOrderVisible = false;
         OnPropertyChanged(nameof(CanResume));
     }
@@ -699,7 +700,7 @@ public partial class MainWindowViewModel : ViewModelBase
     public ObservableCollection<string> Messages { get; } = new();
     public ObservableCollection<ProductOptionViewModel> ProductOptions { get; } = new();
     public ObservableCollection<SlotViewModel> Slots { get; } = new();
-    /// <summary>Warehouse tab: items grouped by type, in catalog order.</summary>
+    /// <summary>Warehouse window: items grouped by type, in catalog order.</summary>
     public ObservableCollection<StockGroupViewModel> StockGroups { get; } = new();
 
     /// <summary>Raised whenever the map needs to be redrawn.</summary>
@@ -743,7 +744,7 @@ public partial class MainWindowViewModel : ViewModelBase
     /// <summary>Specials announced by the pop-up on screen now (several houses can evolve in a row).</summary>
     private readonly List<string> _toastSpecials = new();
 
-    /// <summary>Good news: residents gave a special item when their house evolved. Clicking opens the warehouse tab.</summary>
+    /// <summary>Good news: residents gave a special item when their house evolved. Clicking opens the warehouse window.</summary>
     private void OnSpecialFound(IItem special, Building house)
     {
         // Keep adding to the pop-up while it still shows specials.
@@ -764,7 +765,7 @@ public partial class MainWindowViewModel : ViewModelBase
 
     private const string FoundItemsHint = "Special items upgrade warehouses · click to open the warehouse";
 
-    /// <summary>December 25 gift: green pop-up; clicking opens the warehouse tab.</summary>
+    /// <summary>December 25 gift: green pop-up; clicking opens the warehouse window.</summary>
     private void OnChristmasGift(IItem gift)
     {
         OnAlert($"🎄 Merry Christmas! The city got a {gift.Name} as a gift!", -1, -1);
@@ -801,8 +802,7 @@ public partial class MainWindowViewModel : ViewModelBase
 
         if (_toastOpensWarehouse)
         {
-            SideTabIndex = WarehouseTab;
-            SetRightPanelAutoOpen(true); // show it even when the side panel is hidden
+            OpenWarehouse();
             return;
         }
 
@@ -902,7 +902,6 @@ public partial class MainWindowViewModel : ViewModelBase
     [ObservableProperty] private int _sideTabIndex;
 
     private const int InspectorTab = 0;
-    private const int WarehouseTab = 1;
 
     partial void OnSelectedBuildingChanged(Building? value)
     {
@@ -1137,6 +1136,7 @@ public partial class MainWindowViewModel : ViewModelBase
     [RelayCommand]
     private void OpenOrder()
     {
+        CloseScreens();
         IsOrderVisible = true;
         RefreshOrder();
     }
@@ -1280,6 +1280,7 @@ public partial class MainWindowViewModel : ViewModelBase
     [RelayCommand]
     private void OpenAutoBuild()
     {
+        CloseScreens();
         // Rows are created once per opening so typing in a quantity box isn't interrupted by refreshes.
         AutoBuildRows.Clear();
         foreach (var item in City.AutoBuildItems) AutoBuildRows.Add(new AutoBuildRowViewModel(City, item));
@@ -1291,6 +1292,49 @@ public partial class MainWindowViewModel : ViewModelBase
 
     [RelayCommand]
     private void CloseAutoBuild() => IsAutoBuildVisible = false;
+
+    // Warehouse window (F6): stock by group, selling and "send all". The list itself is StockGroups (RefreshStock).
+    [ObservableProperty] private bool _isWarehouseVisible;
+
+    [RelayCommand]
+    private void OpenWarehouse()
+    {
+        CloseScreens();
+        RefreshStock();
+        IsWarehouseVisible = true;
+    }
+
+    [RelayCommand]
+    private void CloseWarehouse() => IsWarehouseVisible = false;
+
+    /// <summary>Closes the full-window screens (order, finances, auto-build, warehouse) so a newly opened one is on top.</summary>
+    private void CloseScreens()
+    {
+        IsOrderVisible = false;
+        IsFinanceVisible = false;
+        IsAutoBuildVisible = false;
+        IsWarehouseVisible = false;
+    }
+
+    /// <summary>Keyboard shortcuts: F5 = auto-build, F6 = warehouse (each key also closes its screen). False if not handled.</summary>
+    public bool HandleShortcut(Avalonia.Input.Key key)
+    {
+        if (IsStartScreenVisible || IsBankDialogOpen || IsRushDialogOpen || IsExpandDialogOpen || IsRefuseDialogOpen)
+            return false;
+        switch (key)
+        {
+            case Avalonia.Input.Key.F5:
+                if (IsAutoBuildVisible) CloseAutoBuild();
+                else OpenAutoBuild();
+                return true;
+            case Avalonia.Input.Key.F6:
+                if (IsWarehouseVisible) CloseWarehouse();
+                else OpenWarehouse();
+                return true;
+            default:
+                return false;
+        }
+    }
 
     partial void OnAutoBuildEnabledChanged(bool value)
     {
@@ -1343,7 +1387,7 @@ public partial class MainWindowViewModel : ViewModelBase
         }
     }
 
-    /// <summary>Warehouse tab: hide items with none in stock (remembered between sessions).</summary>
+    /// <summary>Warehouse window: hide items with none in stock (remembered between sessions).</summary>
     public bool WarehouseOnlyInStock
     {
         get => _settings.WarehouseOnlyInStock;
@@ -1433,6 +1477,7 @@ public partial class MainWindowViewModel : ViewModelBase
     [RelayCommand]
     private void OpenFinances()
     {
+        CloseScreens();
         IsFinanceVisible = true;
         RefreshFinances();
     }
@@ -1573,7 +1618,7 @@ public partial class MainWindowViewModel : ViewModelBase
     }
 
     /// <summary>
-    /// Warehouse tab: items already unlocked plus every special item (warehouse upgrades need them all,
+    /// warehouse window: items already unlocked plus every special item (warehouse upgrades need them all,
     /// so a missing one must still be listed), and anything in stock;
     /// only the ones in stock when <see cref="WarehouseOnlyInStock"/> is on.
     /// </summary>
@@ -1813,18 +1858,12 @@ public partial class MainWindowViewModel : ViewModelBase
         Log(message);
     }
 
-    /// <summary>Right-click / Esc: closes the bank dialog, cancels a road in progress, then the tool.</summary>
+    /// <summary>Right-click / Esc: closes a dialog, then an open screen (finances, auto-build, warehouse, order), cancels a road in progress, then the tool.</summary>
     public void CancelTool()
     {
         if (IsRefuseDialogOpen)
         {
             CancelRefuse();
-            return;
-        }
-
-        if (IsFinanceVisible)
-        {
-            IsFinanceVisible = false;
             return;
         }
 
@@ -1843,6 +1882,12 @@ public partial class MainWindowViewModel : ViewModelBase
         if (IsExpandDialogOpen)
         {
             CancelExpand();
+            return;
+        }
+
+        if (IsFinanceVisible || IsAutoBuildVisible || IsWarehouseVisible || IsOrderVisible)
+        {
+            CloseScreens();
             return;
         }
 

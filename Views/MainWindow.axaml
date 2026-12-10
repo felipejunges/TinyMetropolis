@@ -163,8 +163,10 @@
                 </Button>
                 <Button Classes="compact" Content="📊 Finances" Command="{Binding OpenFinancesCommand}"
                         ToolTip.Tip="Income and expenses by type"/>
+                <Button Classes="compact" Content="📦 Warehouse" Command="{Binding OpenWarehouseCommand}"
+                        ToolTip.Tip="Warehouse stock: sell items, send ready products (F6)"/>
                 <Button Classes="compact" Content="🤖 Auto-build" Command="{Binding OpenAutoBuildCommand}"
-                        ToolTip.Tip="Keep a stock of basic materials: orders them in free Materials Factory slots"/>
+                        ToolTip.Tip="Keep a stock of basic materials: orders them in free Materials Factory slots (F5)"/>
                 <Button Classes="compact" Content="💾 Save" Command="{Binding SaveNowCommand}"
                         ToolTip.Tip="Save now (the game also saves itself every minute)"/>
                 <Button Classes="compact" Content="🏠 Menu" Command="{Binding OpenMenuCommand}"
@@ -238,7 +240,7 @@
         </Border>
         </Border>
 
-        <!-- Right: inspector / warehouse / news -->
+        <!-- Right: inspector / bank / news -->
         <Border DockPanel.Dock="Right" Width="{Binding RightPanelWidth}" ClipToBounds="True">
             <Border.Transitions>
                 <Transitions>
@@ -422,52 +424,6 @@
 
                         </StackPanel>
                     </ScrollViewer>
-                </TabItem>
-
-                <TabItem Header="Warehouse">
-                    <DockPanel Margin="4,0,8,0">
-                        <StackPanel DockPanel.Dock="Top" Spacing="6" Margin="0,0,0,8">
-                            <TextBlock FontSize="13" Text="{Binding StorageText, StringFormat='Stored: {0}'}"/>
-                            <Button Content="🚚 Send all ready products" Command="{Binding SendAllToWarehouseCommand}"/>
-                            <CheckBox Content="Only with stock" IsChecked="{Binding WarehouseOnlyInStock}" FontSize="13"/>
-                        </StackPanel>
-                        <ScrollViewer>
-                            <ItemsControl ItemsSource="{Binding StockGroups}">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate x:DataType="vm:StockGroupViewModel">
-                                        <Expander IsExpanded="{Binding IsExpanded}" HorizontalAlignment="Stretch" Margin="0,0,0,4"
-                                                  Padding="4,2" MinHeight="0">
-                                            <Expander.Header>
-                                                <TextBlock FontSize="13">
-                                                    <Run Text="{Binding Name}" FontWeight="SemiBold"/>
-                                                    <Run Text="{Binding CountText, StringFormat=' · {0}'}" Foreground="#9AA3AD" FontSize="12"/>
-                                                </TextBlock>
-                                            </Expander.Header>
-                                            <ItemsControl ItemsSource="{Binding Items}">
-                                                <ItemsControl.ItemTemplate>
-                                                    <DataTemplate x:DataType="vm:StockViewModel">
-                                                        <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,3">
-                                                            <Image Source="{Binding Image}" Width="36" Height="36" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                                                            <StackPanel Grid.Column="1">
-                                                                <TextBlock FontSize="13">
-                                                                    <Run Text="{Binding Count}" FontWeight="Bold"/>
-                                                                    <Run Text="×"/>
-                                                                    <Run Text="{Binding Name}"/>
-                                                                </TextBlock>
-                                                                <TextBlock Text="{Binding Info}" FontSize="11" Foreground="#9AA3AD" TextWrapping="Wrap"/>
-                                                            </StackPanel>
-                                                            <Button Grid.Column="2" Content="{Binding SellText}" Command="{Binding SellCommand}"
-                                                                    IsEnabled="{Binding CanSell}" FontSize="12" VerticalAlignment="Center"/>
-                                                        </Grid>
-                                                    </DataTemplate>
-                                                </ItemsControl.ItemTemplate>
-                                            </ItemsControl>
-                                        </Expander>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </ScrollViewer>
-                    </DockPanel>
                 </TabItem>
 
                 <TabItem Header="🏦 Bank">
@@ -706,7 +662,7 @@
             <DockPanel>
                 <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
                     <TextBlock Text="🤖 Auto-build" FontSize="24" FontWeight="Bold" VerticalAlignment="Center"/>
-                    <Button Grid.Column="1" Content="✕ Close" Command="{Binding CloseAutoBuildCommand}"/>
+                    <Button Grid.Column="1" Content="✕ Close" Command="{Binding CloseAutoBuildCommand}" ToolTip.Tip="Esc or F5"/>
                 </Grid>
                 <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" FontSize="13" Foreground="#C0C7CF" Margin="0,0,0,10"
                            Text="Set how many of each material you want. To make = wanted − in warehouse − in production (including items ready to send). Missing items are ordered in free slots of working Materials Factories, one of each material per round, as long as there is cash."/>
@@ -909,6 +865,62 @@
                     <Button Content="👷 Rush now" Command="{Binding ConfirmRushCommand}" IsDefault="True" Classes="accent"/>
                 </StackPanel>
             </StackPanel>
+        </Border>
+    </Border>
+
+    <!-- Warehouse (F6) -->
+    <Border IsVisible="{Binding IsWarehouseVisible}" Background="#CC000000">
+        <Border Background="#1A1E24" CornerRadius="10" BorderBrush="#333A43" BorderThickness="1"
+                Width="640" Margin="30,24" Padding="22,18">
+            <DockPanel>
+                <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+                    <TextBlock Text="📦 Warehouse" FontSize="24" FontWeight="Bold" VerticalAlignment="Center"/>
+                    <Button Grid.Column="1" Content="✕ Close" Command="{Binding CloseWarehouseCommand}" ToolTip.Tip="Esc or F6"/>
+                </Grid>
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top" Spacing="6" Margin="0,0,0,8">
+                        <TextBlock FontSize="13" Text="{Binding StorageText, StringFormat='Stored: {0}'}"/>
+                        <Button Content="🚚 Send all ready products" Command="{Binding SendAllToWarehouseCommand}"/>
+                        <CheckBox Content="Only with stock" IsChecked="{Binding WarehouseOnlyInStock}" FontSize="13"/>
+                    </StackPanel>
+                    <ScrollViewer>
+                        <ItemsControl ItemsSource="{Binding StockGroups}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:StockGroupViewModel">
+                                    <Expander IsExpanded="{Binding IsExpanded}" HorizontalAlignment="Stretch" Margin="0,0,0,4"
+                                              Padding="4,2" MinHeight="0">
+                                        <Expander.Header>
+                                            <TextBlock FontSize="13">
+                                                <Run Text="{Binding Name}" FontWeight="SemiBold"/>
+                                                <Run Text="{Binding CountText, StringFormat=' · {0}'}" Foreground="#9AA3AD" FontSize="12"/>
+                                            </TextBlock>
+                                        </Expander.Header>
+                                        <ItemsControl ItemsSource="{Binding Items}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:StockViewModel">
+                                                    <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,3">
+                                                        <Image Source="{Binding Image}" Width="36" Height="36" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                                                        <StackPanel Grid.Column="1">
+                                                            <TextBlock FontSize="13">
+                                                                <Run Text="{Binding Count}" FontWeight="Bold"/>
+                                                                <Run Text="×"/>
+                                                                <Run Text="{Binding Name}"/>
+                                                            </TextBlock>
+                                                            <TextBlock Text="{Binding Info}" FontSize="11" Foreground="#9AA3AD" TextWrapping="Wrap"/>
+                                                        </StackPanel>
+                                                        <Button Grid.Column="2" Content="{Binding SellText}" Command="{Binding SellCommand}"
+                                                                IsEnabled="{Binding CanSell}" FontSize="12" VerticalAlignment="Center"/>
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </Expander>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </DockPanel>
+            </DockPanel>
         </Border>
     </Border>
 

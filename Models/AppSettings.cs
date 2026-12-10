@@ -19,10 +19,10 @@ public sealed class AppSettings
     /// <summary>Inspector: whether the factory information panel is open.</summary>
     public bool FactoryInfoExpanded { get; set; } = true;
 
-    /// <summary>Warehouse tab: list only items with at least one in stock.</summary>
+    /// <summary>Warehouse window: list only items with at least one in stock.</summary>
     public bool WarehouseOnlyInStock { get; set; }
 
-    /// <summary>Warehouse tab: item groups (<c>IItem.Group</c>) the player folded.</summary>
+    /// <summary>Warehouse window: item groups (<c>IItem.Group</c>) the player folded.</summary>
     public List<string> WarehouseCollapsedGroups { get; set; } = new();
 
     /// <summary>Build panel (left) shown.</summary>
