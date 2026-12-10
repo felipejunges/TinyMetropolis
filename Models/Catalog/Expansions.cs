@@ -4,7 +4,8 @@ namespace TinyMetropolis.Models.Catalog;
 
 /// <summary>
 /// Expansion items: like <see cref="Specials"/> they can't be produced. Every delivered daily order
-/// gives one, picked at random (<see cref="OrderRules.ExpansionItemsPerOrder"/>); they buy new land (<see cref="LandRules"/>).
+/// gives one, picked at random (<see cref="OrderRules.ExpansionItemsPerOrder"/>), and house evolutions may give
+/// one (<see cref="HouseLevels.GiftItems"/>); they buy new land (<see cref="LandRules"/>).
 /// </summary>
 public static class Expansions
 {

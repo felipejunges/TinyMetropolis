@@ -115,8 +115,11 @@ public static class HouseLevels
     public static string ItemsText(IEnumerable<(IItem Item, int Quantity)> items) =>
         string.Join(", ", items.Select(i => $"{i.Quantity} {i.Item.Name}"));
 
-    /// <summary>Chance that residents give a special item when their house reaches a level.</summary>
+    /// <summary>Chance that residents give a gift when their house reaches a level: one of <see cref="GiftItems"/>, at random.</summary>
     public static readonly double[] SpecialItemChance = { 0, 0.01, 0.05, 0.10, 0.25, 0.50 };
+
+    /// <summary>What a house evolution may give: the warehouse specials and the expansion items, all equally likely.</summary>
+    public static readonly IItem[] GiftItems = Specials.All.Concat(Expansions.All).ToArray();
 
     /// <summary>"1% at Lv 1, 5% at Lv 2, …" for help texts.</summary>
     public static string SpecialItemChanceText =>

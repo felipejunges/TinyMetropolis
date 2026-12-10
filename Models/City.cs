@@ -756,11 +756,11 @@ public sealed partial class City
         ResetUpgradeRequest(b); // empty until residents settle in (Tick picks it then)
         AddXp(25L * b.Level);
 
-        // Each new level may earn a special item (the higher the level, the likelier). It is a reward,
-        // so it is stored even when the warehouses are full (that only pauses deliveries).
+        // Each new level may earn a gift, a special or an expansion item (the higher the level, the likelier).
+        // It is a reward, so it is stored even when the warehouses are full (that only pauses deliveries).
         if (_rng.NextDouble() < HouseLevels.SpecialItemChance[b.Level])
         {
-            var special = Specials.All[_rng.Next(Specials.All.Length)];
+            var special = HouseLevels.GiftItems[_rng.Next(HouseLevels.GiftItems.Length)];
             Inventory[special.Code] = Count(special) + 1;
             RaiseMessage($"🎁 The happy residents at ({b.X},{b.Y}) gave the city a {special.Name}! It {UseOf(special)}.");
             SpecialFound?.Invoke(special, b);
@@ -2022,7 +2022,7 @@ public sealed partial class City
             sb.AppendLine($"  Cost: ${WarehouseLevels.UpgradeCost(n):N0}");
             sb.AppendLine($"  Items: {WarehouseLevels.SpecialItemsPerUpgrade(n)} of each special item (see the list below)");
             sb.AppendLine($"  1 of each up to {WarehouseLevels.FirstItemBand} items, +1 every {WarehouseLevels.ItemBandSize} items more");
-            sb.AppendLine($"  Special items come from house evolutions: {HouseLevels.SpecialItemChanceText}.");
+            sb.AppendLine($"  Special items: 1 with every delivered daily order; house evolutions may give one ({HouseLevels.SpecialItemChanceText}).");
         }
 
         if (b.Type == BuildingType.House)
@@ -2073,7 +2073,7 @@ public sealed partial class City
                     : RequestWaitLeft(b) > 0 ? "  Items: revealed when the new request arrives"
                     : b.UpgradeRequest.Count == 0 ? "  Items: none"
                     : "  Items: see the list below");
-                sb.AppendLine($"  🎁 {HouseLevels.SpecialItemChance[n]:P0} chance of a special item");
+                sb.AppendLine($"  🎁 {HouseLevels.SpecialItemChance[n]:P0} chance of a special or expansion item");
                 if (HouseLevels.CooldownDays[n] > 0)
                     sb.AppendLine($"  Then waits {HouseLevels.CooldownDays[n]} day(s) before the next upgrade");
                 foreach (var s in Services.RequiredFor(n)) sb.AppendLine($"  Requires {s.CoverageName}");

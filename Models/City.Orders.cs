@@ -151,7 +151,7 @@ public sealed partial class City
 
         var text = $"🚚 Order delivered! +${cash:N0} and a 🏆 trophy ({Trophies} in all)." +
                    (streak > 1 ? $" Streak: {streak} days (+{OrderRules.StreakBonus(streak):P0} cash)." : "");
-        // Always: expansion item(s), picked at random. Rewards are stored even when the warehouses are full.
+        // Always: expansion item(s) and special item(s), picked at random. Rewards are stored even when the warehouses are full.
         var expansions = new List<string>();
         for (var i = 0; i < OrderRules.ExpansionItemsPerOrder; i++)
         {
@@ -161,12 +161,15 @@ public sealed partial class City
         }
 
         text += $" 🗺 Expansion item: {string.Join(", ", expansions)}.";
-        if (_rng.NextDouble() < OrderRules.SpecialItemChance)
+        var specials = new List<string>();
+        for (var i = 0; i < OrderRules.SpecialItemsPerOrder; i++)
         {
             var special = Specials.All[_rng.Next(Specials.All.Length)];
             Inventory[special.Code] = Count(special) + 1;
-            text += $" 🎁 The driver left a {special.Name} too!";
+            specials.Add(special.Name);
         }
+
+        text += $" 🎁 Special item: {string.Join(", ", specials)}.";
 
         SendOrderTruckAway();
         RaiseMessage(text);

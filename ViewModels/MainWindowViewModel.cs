@@ -343,8 +343,8 @@ public sealed class StockViewModel
         var factory = FactoryCatalog.All.FirstOrDefault(f => f.CanMake(item));
         Info = item is SpecialItem special
             ? (Expansions.All.Contains(item)
-                ? $"{special.Group} · one comes with every delivered daily order · {special.Use} ({LandRules.PlotCostText} per plot)"
-                : $"{special.Group} · given when a house evolves ({HouseLevels.SpecialItemChanceText}) · {special.Use}")
+                ? $"{special.Group} · one comes with every delivered daily order, or given when a house evolves · {special.Use} ({LandRules.PlotCostText} per plot)"
+                : $"{special.Group} · one comes with every delivered daily order, or given when a house evolves ({HouseLevels.SpecialItemChanceText}) · {special.Use}")
             : $"{item.Group} · made at {factory?.Name} · {item.RequirementsText()}";
         SellText = $"Sell ${item.Value:N0}";
         CanSell = count > 0;
@@ -756,8 +756,8 @@ public partial class MainWindowViewModel : ViewModelBase
         names.Add(special.Name);
 
         OnAlert(names.Count == 1
-            ? $"🎁 You got a special item: {special.Name}! (the residents of the evolved {HouseLevels.Names[house.Level]} gave it)"
-            : $"🎁 You got {names.Count} special items: {string.Join(", ", names)}!", -1, -1);
+            ? $"🎁 You got a {special.Name}! (the residents of the evolved {HouseLevels.Names[house.Level]} gave it)"
+            : $"🎁 You got {names.Count} gifts: {string.Join(", ", names)}!", -1, -1);
         ToastHint = FoundItemsHint;
         ToastBackground = SuccessBackground;
         ToastBorder = SuccessBorder;
@@ -767,7 +767,7 @@ public partial class MainWindowViewModel : ViewModelBase
 
     private bool _toastOpensWarehouse;
 
-    private const string FoundItemsHint = "Special items upgrade warehouses · click to open the warehouse";
+    private const string FoundItemsHint = "Special items upgrade warehouses, expansion items buy land · click to open the warehouse";
 
     /// <summary>December 25 gift: green pop-up; clicking opens the warehouse window.</summary>
     private void OnChristmasGift(IItem gift)
@@ -1251,7 +1251,7 @@ public partial class MainWindowViewModel : ViewModelBase
             var streak = City.StreakIfDelivered;
             OrderRewardText = $"Reward: ${City.OrderCashReward:N0}" +
                               (streak > 1 ? $" (+{OrderRules.StreakBonus(streak):P0} streak bonus)" : "") +
-                              $" · 🏆 1 trophy · 🗺 {OrderRules.ExpansionItemsPerOrder} expansion item (random) · {OrderRules.SpecialItemChance:P0} chance of a special item";
+                              $" · 🏆 1 trophy · 🗺 {OrderRules.ExpansionItemsPerOrder} expansion item (random) · 🎁 {OrderRules.SpecialItemsPerOrder} special item (random)";
             var error = City.CheckDeliverOrder();
             CanDeliverOrder = error == null;
             OrderHint = error ?? "Everything is in the warehouse — deliver it!";

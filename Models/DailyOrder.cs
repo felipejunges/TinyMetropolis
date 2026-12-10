@@ -58,7 +58,8 @@ public static class OrderRules
     public const double StreakBonusPerDay = 0.10;
     public const double MaxStreakBonus = 0.50;
 
-    public const double SpecialItemChance = 0.25;
+    /// <summary>Special items given with every delivery (always), each one picked at random from <see cref="Catalog.Specials.All"/>.</summary>
+    public const int SpecialItemsPerOrder = 1;
 
     /// <summary>Expansion items given with every delivery (always), each one picked at random from <see cref="Catalog.Expansions.All"/>.</summary>
     public const int ExpansionItemsPerOrder = 1;
