@@ -24,6 +24,7 @@ public enum FinanceCategory
     UpkeepServices,
     UpkeepIndustry,
     LoanInterest,
+    BankFees,
     Robberies,
 
     // Bank transfers (cash moves, but no profit or loss)
@@ -64,6 +65,7 @@ public static class FinanceInfo
         FinanceCategory.UpkeepServices => "Upkeep: services & plazas",
         FinanceCategory.UpkeepIndustry => "Upkeep: industry",
         FinanceCategory.LoanInterest => "Loan interest",
+        FinanceCategory.BankFees => "Early withdrawal fees",
         FinanceCategory.Robberies => "Robberies",
         FinanceCategory.Borrowed => "Borrowed",
         FinanceCategory.Repaid => "Loan repaid",

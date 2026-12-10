@@ -22,8 +22,12 @@ public sealed class SaveData
     public double Time { get; set; }
     public long LastIncome { get; set; }
     public long LastExpenses { get; set; }
+    /// <summary>Old saves only (one open loan / one investment): converted on load, see City.RestoreBank.</summary>
     public long Loan { get; set; }
     public long Invested { get; set; }
+    /// <summary>Fixed-term loans and investments (null in older saves).</summary>
+    public List<BankLoan>? Loans { get; set; }
+    public List<BankDeposit>? Deposits { get; set; }
     public long TotalInterestPaid { get; set; }
     public long TotalInterestEarned { get; set; }
     public Dictionary<string, int> Inventory { get; set; } = new();

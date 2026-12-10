@@ -440,28 +440,58 @@
                             <Border Background="#262C34" CornerRadius="6" Padding="10">
                                 <StackPanel Spacing="6">
                                     <TextBlock FontWeight="Bold" FontSize="14">
-                                        <Run Text="💳 Loan"/>
+                                        <Run Text="💳 Loans"/>
                                         <Run Text="{Binding LoanRateText, Mode=OneWay}" Foreground="#E07B60" FontWeight="Normal" FontSize="12"/>
                                     </TextBlock>
                                     <TextBlock Text="{Binding LoanText}" TextWrapping="Wrap" FontSize="12"/>
-                                    <UniformGrid Columns="2">
-                                        <Button Classes="bank" Content="Borrow…" Command="{Binding TakeLoanCommand}" Margin="0,0,3,0"/>
-                                        <Button Classes="bank" Content="Repay…" Command="{Binding RepayCommand}" Margin="3,0,0,0"/>
-                                    </UniformGrid>
+                                    <Button Classes="bank" Content="Borrow…" Command="{Binding TakeLoanCommand}"/>
+                                    <ItemsControl ItemsSource="{Binding LoanRows}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:BankContractViewModel">
+                                                <Border Background="#1F242B" CornerRadius="5" Padding="8,6" Margin="0,4,0,0">
+                                                    <StackPanel Spacing="3">
+                                                        <TextBlock Text="{Binding Title}" FontSize="12" FontWeight="SemiBold"/>
+                                                        <TextBlock Text="{Binding Detail}" FontSize="11" Foreground="#9AA3AD" TextWrapping="Wrap"/>
+                                                        <ProgressBar Value="{Binding Progress}" Minimum="0" Maximum="100" Height="4" MinHeight="4"
+                                                                     Foreground="#E07B60"/>
+                                                        <Button Classes="bank" Command="{Binding ActCommand}" IsEnabled="{Binding CanAct}"
+                                                                ToolTip.Tip="{Binding ActionTip}" ToolTip.ShowOnDisabled="True">
+                                                            <TextBlock Text="{Binding ActionText}"/>
+                                                        </Button>
+                                                    </StackPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
                                 </StackPanel>
                             </Border>
 
                             <Border Background="#262C34" CornerRadius="6" Padding="10">
                                 <StackPanel Spacing="6">
                                     <TextBlock FontWeight="Bold" FontSize="14">
-                                        <Run Text="📈 Investment"/>
+                                        <Run Text="📈 Investments"/>
                                         <Run Text="{Binding InvestRateText, Mode=OneWay}" Foreground="LightGreen" FontWeight="Normal" FontSize="12"/>
                                     </TextBlock>
                                     <TextBlock Text="{Binding InvestText}" TextWrapping="Wrap" FontSize="12"/>
-                                    <UniformGrid Columns="2">
-                                        <Button Classes="bank" Content="Invest…" Command="{Binding InvestCommand}" Margin="0,0,3,0"/>
-                                        <Button Classes="bank" Content="Withdraw…" Command="{Binding WithdrawCommand}" Margin="3,0,0,0"/>
-                                    </UniformGrid>
+                                    <Button Classes="bank" Content="Invest…" Command="{Binding InvestCommand}"/>
+                                    <ItemsControl ItemsSource="{Binding DepositRows}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:BankContractViewModel">
+                                                <Border Background="#1F242B" CornerRadius="5" Padding="8,6" Margin="0,4,0,0">
+                                                    <StackPanel Spacing="3">
+                                                        <TextBlock Text="{Binding Title}" FontSize="12" FontWeight="SemiBold"/>
+                                                        <TextBlock Text="{Binding Detail}" FontSize="11" Foreground="#9AA3AD" TextWrapping="Wrap"/>
+                                                        <ProgressBar Value="{Binding Progress}" Minimum="0" Maximum="100" Height="4" MinHeight="4"
+                                                                     Foreground="LightGreen"/>
+                                                        <Button Classes="bank" Command="{Binding ActCommand}" IsEnabled="{Binding CanAct}"
+                                                                ToolTip.Tip="{Binding ActionTip}" ToolTip.ShowOnDisabled="True">
+                                                            <TextBlock Text="{Binding ActionText}"/>
+                                                        </Button>
+                                                    </StackPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
                                 </StackPanel>
                             </Border>
 
@@ -818,20 +848,36 @@
     <!-- Bank amount dialog -->
     <Border IsVisible="{Binding IsBankDialogOpen}" Background="#99000000">
         <Border Background="#1F242B" BorderBrush="#5B8FD6" BorderThickness="1" CornerRadius="8"
-                Padding="22" Width="420" HorizontalAlignment="Center" VerticalAlignment="Center">
+                Padding="22" Width="460" HorizontalAlignment="Center" VerticalAlignment="Center">
             <StackPanel Spacing="12">
                 <TextBlock Text="{Binding BankDialogTitle}" FontSize="18" FontWeight="Bold" TextWrapping="Wrap"/>
                 <TextBlock Text="{Binding BankDialogInfo}" TextWrapping="Wrap" FontSize="13" Foreground="#C0C7CF"/>
-                <NumericUpDown x:Name="BankAmountBox" Value="{Binding BankDialogAmount}" Minimum="0" Maximum="1000000000"
-                               Increment="1000" FormatString="N0" FontSize="18" HorizontalAlignment="Stretch"/>
-                <UniformGrid Columns="3">
-                    <Button Content="25%" Command="{Binding SetBankFractionCommand}" CommandParameter="0.25"
-                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Margin="0,0,3,0"/>
-                    <Button Content="50%" Command="{Binding SetBankFractionCommand}" CommandParameter="0.5"
-                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Margin="3,0"/>
-                    <Button Content="Max" Command="{Binding SetBankFractionCommand}" CommandParameter="max"
-                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Margin="3,0,0,0"/>
-                </UniformGrid>
+                <StackPanel Spacing="12" IsVisible="{Binding IsBankNewContract}">
+                    <NumericUpDown x:Name="BankAmountBox" Value="{Binding BankDialogAmount}" Minimum="0" Maximum="1000000000"
+                                   Increment="1000" FormatString="N0" FontSize="18" HorizontalAlignment="Stretch"/>
+                    <UniformGrid Columns="3">
+                        <Button Content="25%" Command="{Binding SetBankFractionCommand}" CommandParameter="0.25"
+                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Margin="0,0,3,0"/>
+                        <Button Content="50%" Command="{Binding SetBankFractionCommand}" CommandParameter="0.5"
+                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Margin="3,0"/>
+                        <Button Content="Max" Command="{Binding SetBankFractionCommand}" CommandParameter="max"
+                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Margin="3,0,0,0"/>
+                    </UniformGrid>
+                    <TextBlock Classes="label" Text="TERM (days to pay back / keep invested)"/>
+                    <ListBox ItemsSource="{Binding BankTerms}" SelectedItem="{Binding BankDialogTerm}" Background="Transparent">
+                        <ListBox.ItemsPanel>
+                            <ItemsPanelTemplate><UniformGrid Columns="3"/></ItemsPanelTemplate>
+                        </ListBox.ItemsPanel>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:BankTermViewModel">
+                                <StackPanel HorizontalAlignment="Center">
+                                    <TextBlock Text="{Binding Label}" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                                    <TextBlock Text="{Binding RateText}" FontSize="11" Foreground="#9AA3AD" HorizontalAlignment="Center"/>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </StackPanel>
                 <TextBlock Text="{Binding BankDialogPreview}" TextWrapping="Wrap" FontSize="13"/>
                 <TextBlock Text="{Binding BankDialogError}" TextWrapping="Wrap" FontSize="13" Foreground="#E07B60"
                            IsVisible="{Binding !CanConfirmBank}"/>

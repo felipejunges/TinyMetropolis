@@ -19,8 +19,8 @@ namespace TinyMetropolis.ViewModels;
 public enum BankOperation
 {
     Borrow,
-    Repay,
     Invest,
+    PayOff,
     Withdraw
 }
 
@@ -359,6 +359,33 @@ public sealed class StockViewModel
 }
 
 /// <summary>One item line in the delivery order window: how many are asked for and how many the warehouse has.</summary>
+/// <summary>A term choice in the bank dialog.</summary>
+public sealed class BankTermViewModel(int days, string rateText)
+{
+    public int Days { get; } = days;
+    public string Label { get; } = $"{days} days";
+    public string RateText { get; } = rateText;
+}
+
+/// <summary>One loan or investment in the Bank tab. Kept between refreshes (see SyncRows), so its texts are observable.</summary>
+public sealed partial class BankContractViewModel : ObservableObject
+{
+    public BankContractViewModel(int id, Action act)
+    {
+        Id = id;
+        ActCommand = new RelayCommand(act);
+    }
+
+    public int Id { get; }
+    public IRelayCommand ActCommand { get; }
+    [ObservableProperty] private string _title = "";
+    [ObservableProperty] private string _detail = "";
+    [ObservableProperty] private double _progress;
+    [ObservableProperty] private string _actionText = "";
+    [ObservableProperty] private string _actionTip = "";
+    [ObservableProperty] private bool _canAct;
+}
+
 public sealed class OrderRowViewModel
 {
     private static readonly IBrush Enough = new SolidColorBrush(Color.Parse("#7BD88F"));
@@ -965,28 +992,68 @@ public partial class MainWindowViewModel : ViewModelBase
     [ObservableProperty] private string _loanText = "";
     [ObservableProperty] private string _investText = "";
     [ObservableProperty] private string _netWorthText = "";
+    public ObservableCollection<BankContractViewModel> LoanRows { get; } = new();
+    public ObservableCollection<BankContractViewModel> DepositRows { get; } = new();
 
-    public string LoanRateText => $"{City.LoanRatePerDay:P1} per day";
-    public string InvestRateText => $"{City.InvestmentRatePerDay:P1} per day";
+    public string LoanRateText => $"{BankRules.Terms.Min(t => t.LoanRatePerDay):P2}–{BankRules.Terms.Max(t => t.LoanRatePerDay):P2} per day";
+    public string InvestRateText => $"{BankRules.Terms.Min(t => t.InvestRatePerDay):P2}–{BankRules.Terms.Max(t => t.InvestRatePerDay):P2} per day";
 
     private void UpdateBank()
     {
-        LoanText = City.Loan == 0
-            ? $"No loan. You can borrow up to ${City.AvailableCredit:N0}."
-            : $"Owed: ${City.Loan:N0} · interest ${City.DailyLoanInterest:N0}/day\nCan still borrow ${City.AvailableCredit:N0} (limit ${City.CreditLimit:N0})";
-        InvestText = City.Invested == 0
-            ? $"Nothing invested. Minimum ${City.MinInvestment:N0}."
-            : $"Invested: ${City.Invested:N0} · earning ${City.DailyInvestmentInterest:N0}/day";
+        LoanText = City.Loans.Count == 0
+            ? $"No loans. You can borrow up to ${City.AvailableCredit:N0}."
+            : $"Owed: ${City.Loan:N0} in {City.Loans.Count} loan(s) · paying ${City.DailyLoanPayment:N0} tonight " +
+              $"(${City.DailyLoanInterest:N0} interest)\nCan still borrow ${City.AvailableCredit:N0} (limit ${City.CreditLimit:N0})";
+        InvestText = City.Deposits.Count == 0
+            ? $"Nothing invested. Minimum ${BankRules.MinInvestment:N0}."
+            : $"Invested: ${City.Invested:N0} in {City.Deposits.Count} investment(s) · earning ${City.DailyInvestmentInterest:N0} tonight";
         NetWorthText = $"${City.NetWorth:N0}";
         BankSummary = $"Interest so far: earned ${City.TotalInterestEarned:N0} · paid ${City.TotalInterestPaid:N0}\n" +
-                      "Interest is settled every day at midnight, with taxes and upkeep.\n" +
-                      "The credit limit grows with your population and buildings.";
+                      "Loan installments and investment interest are settled every day at midnight, with taxes and upkeep. " +
+                      "Longer terms have higher rates. Paying a loan off early waives its remaining interest; " +
+                      $"withdrawing an investment early costs {BankRules.EarlyWithdrawalFee:P0} of it.";
+
+        SyncRows(LoanRows, City.Loans, l => l.Id, id => new BankContractViewModel(id, () => OpenBankDialog(BankOperation.PayOff, id)),
+            (row, l) =>
+            {
+                row.Title = $"${l.Amount:N0} · {l.Days} days · {l.RatePerDay:P2}/day";
+                row.Detail = $"Owes ${l.PrincipalLeft:N0} + ${l.InterestLeft:N0} interest · ${l.NextPayment:N0} tonight · {l.DaysLeft} day(s) left";
+                row.Progress = 100.0 * (l.Days - l.DaysLeft) / l.Days;
+                row.ActionText = $"Pay off ${l.PrincipalLeft:N0}";
+                row.CanAct = City.CheckPayOff(l.Id) == null;
+                row.ActionTip = City.CheckPayOff(l.Id) ?? $"Pay the ${l.PrincipalLeft:N0} still owed now; the ${l.InterestLeft:N0} interest left is waived.";
+            });
+        SyncRows(DepositRows, City.Deposits, d => d.Id, id => new BankContractViewModel(id, () => OpenBankDialog(BankOperation.Withdraw, id)),
+            (row, d) =>
+            {
+                row.Title = $"${d.Amount:N0} · {d.Days} days · {d.RatePerDay:P2}/day";
+                row.Detail = $"Earns ${d.NextInterest:N0} tonight · ${d.InterestLeft:N0} interest to come · {d.DaysLeft} day(s) left";
+                row.Progress = 100.0 * (d.Days - d.DaysLeft) / d.Days;
+                row.ActionText = $"Withdraw early (−${d.EarlyFee:N0} fee)";
+                row.CanAct = true;
+                row.ActionTip = $"Get ${d.Amount - d.EarlyFee:N0} back now. Waiting {d.DaysLeft} day(s) returns all ${d.Amount:N0} plus ${d.InterestLeft:N0} interest.";
+            });
+    }
+
+    /// <summary>Updates the rows in place (so buttons keep working between ticks); rebuilds only when contracts change.</summary>
+    private static void SyncRows<T>(ObservableCollection<BankContractViewModel> rows, IReadOnlyList<T> items, Func<T, int> id,
+        Func<int, BankContractViewModel> create, Action<BankContractViewModel, T> update)
+    {
+        if (!rows.Select(r => r.Id).SequenceEqual(items.Select(id)))
+        {
+            rows.Clear();
+            foreach (var item in items) rows.Add(create(id(item)));
+        }
+
+        for (var i = 0; i < items.Count; i++) update(rows[i], items[i]);
     }
 
     // ------------------------------------------------------------ bank dialog
 
     private BankOperation _bankOperation;
+    private int _bankTargetId;
     [ObservableProperty] private bool _isBankDialogOpen;
+    [ObservableProperty] private bool _isBankNewContract;
     [ObservableProperty] private string _bankDialogTitle = "";
     [ObservableProperty] private string _bankDialogInfo = "";
     [ObservableProperty] private string _bankDialogConfirmText = "";
@@ -994,32 +1061,45 @@ public partial class MainWindowViewModel : ViewModelBase
     [ObservableProperty] private string _bankDialogPreview = "";
     [ObservableProperty] private string _bankDialogError = "";
     [ObservableProperty] private bool _canConfirmBank;
+    [ObservableProperty] private BankTermViewModel? _bankDialogTerm;
+    public ObservableCollection<BankTermViewModel> BankTerms { get; } = new();
 
     private long DialogAmount => (long)Math.Max(0, Math.Round(BankDialogAmount ?? 0));
+    private int DialogDays => BankDialogTerm?.Days ?? 0;
 
     private long MaxFor(BankOperation op) => op switch
     {
         BankOperation.Borrow => City.AvailableCredit,
-        BankOperation.Repay => Math.Min(City.Loan, Math.Max(0, City.Money)),
         BankOperation.Invest => Math.Max(0, City.Money),
-        _ => City.Invested
+        _ => 0
     };
 
-    private void OpenBankDialog(BankOperation op)
+    private void OpenBankDialog(BankOperation op, int targetId = 0)
     {
         _bankOperation = op;
-        var max = MaxFor(op);
+        _bankTargetId = targetId;
+        IsBankNewContract = op is BankOperation.Borrow or BankOperation.Invest;
         (BankDialogTitle, BankDialogConfirmText) = op switch
         {
-            BankOperation.Borrow => ("💳 How much do you want to borrow?", "Borrow"),
-            BankOperation.Repay => ("💳 How much do you want to repay?", "Repay"),
-            BankOperation.Invest => ("📈 How much do you want to invest?", "Invest"),
-            _ => ("📈 How much do you want to withdraw?", "Withdraw")
+            BankOperation.Borrow => ("💳 New loan", "Borrow"),
+            BankOperation.Invest => ("📈 New investment", "Invest"),
+            BankOperation.PayOff => ("💳 Pay off this loan?", "Pay off"),
+            _ => ("📈 Withdraw this investment early?", "Withdraw")
         };
 
-        // Sensible starting amount: repay / withdraw everything, borrow / invest a round 5,000.
-        var start = op is BankOperation.Repay or BankOperation.Withdraw ? max : Math.Min(5000, max);
-        BankDialogAmount = start;
+        if (IsBankNewContract)
+        {
+            BankTerms.Clear();
+            foreach (var term in BankRules.Terms)
+            {
+                var rate = op == BankOperation.Borrow ? term.LoanRatePerDay : term.InvestRatePerDay;
+                BankTerms.Add(new BankTermViewModel(term.Days, $"{rate:P2}/day · {rate * term.Days:P1}"));
+            }
+
+            BankDialogTerm = BankTerms[0];
+            BankDialogAmount = Math.Min(5000, MaxFor(op));
+        }
+
         IsBankDialogOpen = true;
         ValidateBankDialog();
     }
@@ -1027,41 +1107,73 @@ public partial class MainWindowViewModel : ViewModelBase
     private void ValidateBankDialog()
     {
         if (!IsBankDialogOpen) return;
-        var op = _bankOperation;
         var amount = DialogAmount;
-        var max = MaxFor(op);
+        var term = BankRules.Term(DialogDays);
+        string? error;
 
-        BankDialogInfo = op switch
+        switch (_bankOperation)
         {
-            BankOperation.Borrow =>
-                $"Interest: {City.LoanRatePerDay:P1} per day. You can borrow up to ${max:N0} (credit limit ${City.CreditLimit:N0}, already owed ${City.Loan:N0}).",
-            BankOperation.Repay =>
-                $"You owe ${City.Loan:N0} and have ${City.Money:N0} in cash.",
-            BankOperation.Invest =>
-                $"Earns {City.InvestmentRatePerDay:P1} per day. Minimum ${City.MinInvestment:N0}. Cash available: ${City.Money:N0}.",
-            _ => $"You have ${City.Invested:N0} invested."
-        };
+            case BankOperation.Borrow:
+                BankDialogInfo = $"How much, and in how many days to pay it back? The city pays an installment (part of the amount + interest) " +
+                                 $"every midnight. You can borrow up to ${City.AvailableCredit:N0} (limit ${City.CreditLimit:N0} owed in all, " +
+                                 $"now ${City.Loan:N0}). Minimum ${BankRules.MinLoan:N0}.";
+                BankDialogPreview = term == null ? "" : LoanPreview(amount, term);
+                error = City.CheckLoan(amount, DialogDays);
+                break;
+            case BankOperation.Invest:
+                BankDialogInfo = $"How much, and for how many days? The investment pays interest every midnight and the amount comes back " +
+                                 $"on its last day. Withdrawing earlier costs {BankRules.EarlyWithdrawalFee:P0}. Minimum ${BankRules.MinInvestment:N0}. " +
+                                 $"Cash available: ${City.Money:N0}.";
+                BankDialogPreview = term == null ? "" : InvestPreview(amount, term);
+                error = City.CheckInvest(amount, DialogDays);
+                break;
+            case BankOperation.PayOff:
+                if (City.FindLoan(_bankTargetId) is not { } loan)
+                {
+                    IsBankDialogOpen = false; // paid in full meanwhile
+                    return;
+                }
 
-        BankDialogPreview = op switch
-        {
-            BankOperation.Borrow => $"You will pay ${(long)Math.Ceiling((City.Loan + amount) * City.LoanRatePerDay):N0}/day in interest (now ${City.DailyLoanInterest:N0}).",
-            BankOperation.Repay => $"Interest drops to ${(long)Math.Ceiling(Math.Max(0, City.Loan - amount) * City.LoanRatePerDay):N0}/day (now ${City.DailyLoanInterest:N0}).",
-            BankOperation.Invest => $"You will earn ${(long)Math.Floor((City.Invested + amount) * City.InvestmentRatePerDay):N0}/day (now ${City.DailyInvestmentInterest:N0}).",
-            _ => $"You will earn ${(long)Math.Floor(Math.Max(0, City.Invested - amount) * City.InvestmentRatePerDay):N0}/day (now ${City.DailyInvestmentInterest:N0})."
-        };
+                BankDialogInfo = $"Loan of ${loan.Amount:N0} for {loan.Days} days, {loan.DaysLeft} day(s) left. You have ${City.Money:N0} in cash.";
+                BankDialogPreview = $"Pay ${loan.PrincipalLeft:N0} now. The ${loan.InterestLeft:N0} interest still to come is waived.";
+                error = City.CheckPayOff(loan.Id);
+                break;
+            default:
+                if (City.FindDeposit(_bankTargetId) is not { } deposit)
+                {
+                    IsBankDialogOpen = false; // ended meanwhile
+                    return;
+                }
 
-        var error = op switch
-        {
-            BankOperation.Borrow => City.CheckLoan(amount),
-            BankOperation.Repay => City.CheckRepay(amount),
-            BankOperation.Invest => City.CheckInvest(amount),
-            _ => City.CheckWithdraw(amount)
-        };
+                BankDialogInfo = $"Investment of ${deposit.Amount:N0} for {deposit.Days} days, {deposit.DaysLeft} day(s) left.";
+                BankDialogPreview = $"You get ${deposit.Amount - deposit.EarlyFee:N0} back now (fee ${deposit.EarlyFee:N0}) and lose the " +
+                                    $"${deposit.InterestLeft:N0} interest still to come. Interest already received is kept.";
+                error = null;
+                break;
+        }
+
         BankDialogError = error ?? "";
         CanConfirmBank = error == null;
     }
 
+    private static string LoanPreview(long amount, BankTerm term)
+    {
+        var interest = BankRules.LoanInterest(amount, term);
+        var daily = BankRules.Share(amount, term.Days) + BankRules.Share(interest, term.Days);
+        return $"Pays about ${daily:N0} per day for {term.Days} days.\n" +
+               $"Interest ${interest:N0} ({term.LoanRatePerDay * term.Days:P1}) · total ${amount + interest:N0}.";
+    }
+
+    private static string InvestPreview(long amount, BankTerm term)
+    {
+        var interest = BankRules.InvestInterest(amount, term);
+        return $"Earns about ${BankRules.Share(interest, term.Days):N0} per day for {term.Days} days " +
+               $"(${interest:N0} in all, {term.InvestRatePerDay * term.Days:P1}), then the ${amount:N0} comes back.\n" +
+               $"Withdrawing earlier costs ${BankRules.EarlyFee(amount):N0}.";
+    }
+
     partial void OnBankDialogAmountChanged(decimal? value) => ValidateBankDialog();
+    partial void OnBankDialogTermChanged(BankTermViewModel? value) => ValidateBankDialog();
 
     [RelayCommand]
     private void SetBankFraction(string fraction)
@@ -1076,28 +1188,32 @@ public partial class MainWindowViewModel : ViewModelBase
     private void ConfirmBank()
     {
         var amount = DialogAmount;
+        var days = DialogDays;
+        var payOff = City.FindLoan(_bankTargetId)?.PrincipalLeft ?? 0;
+        var deposit = City.FindDeposit(_bankTargetId);
         string? error;
         var ok = _bankOperation switch
         {
-            BankOperation.Borrow => City.TryTakeLoan(amount, out error),
-            BankOperation.Repay => City.TryRepay(amount, out error),
-            BankOperation.Invest => City.TryInvest(amount, out error),
-            _ => City.TryWithdraw(amount, out error)
+            BankOperation.Borrow => City.TryTakeLoan(amount, days, out error),
+            BankOperation.Invest => City.TryInvest(amount, days, out error),
+            BankOperation.PayOff => City.TryPayOff(_bankTargetId, out error),
+            _ => City.TryWithdraw(_bankTargetId, out error)
         };
 
         if (!ok)
         {
             BankDialogError = error!;
+            CanConfirmBank = false;
             return;
         }
 
         IsBankDialogOpen = false;
         Log(_bankOperation switch
         {
-            BankOperation.Borrow => $"🏦 Borrowed ${amount:N0} from the bank.",
-            BankOperation.Repay => $"🏦 Repaid ${amount:N0} of the loan.",
-            BankOperation.Invest => $"🏦 Invested ${amount:N0}.",
-            _ => $"🏦 Withdrew ${amount:N0} from investments."
+            BankOperation.Borrow => $"🏦 Borrowed ${amount:N0} for {days} days.",
+            BankOperation.Invest => $"🏦 Invested ${amount:N0} for {days} days.",
+            BankOperation.PayOff => $"🏦 Paid off a loan: ${payOff:N0}.",
+            _ => $"🏦 Withdrew ${deposit!.Amount - deposit.EarlyFee:N0} early (fee ${deposit.EarlyFee:N0})."
         });
     }
 
@@ -1108,13 +1224,7 @@ public partial class MainWindowViewModel : ViewModelBase
     private void TakeLoan() => OpenBankDialog(BankOperation.Borrow);
 
     [RelayCommand]
-    private void Repay() => OpenBankDialog(BankOperation.Repay);
-
-    [RelayCommand]
     private void Invest() => OpenBankDialog(BankOperation.Invest);
-
-    [RelayCommand]
-    private void Withdraw() => OpenBankDialog(BankOperation.Withdraw);
 
     // ---------------------------------------------------------- daily order
 
@@ -1550,8 +1660,8 @@ public partial class MainWindowViewModel : ViewModelBase
 
         FinanceRows.Add(new FinanceRowViewModel { Name = "BANK TRANSFERS (cash moved, not profit)", IsHeader = true });
         foreach (var c in Enum.GetValues<FinanceCategory>().Where(c => In(c, FinanceGroup.Bank)))
-            FinanceRows.Add(Line(FinanceInfo.NameOf(c), x => x == c, withExpected: false));
-        FinanceRows.Add(Line("Net bank transfers", c => In(c, FinanceGroup.Bank), true, TotalRowBrush, false));
+            FinanceRows.Add(Line(FinanceInfo.NameOf(c), x => x == c));
+        FinanceRows.Add(Line("Net bank transfers", c => In(c, FinanceGroup.Bank), true, TotalRowBrush));
         FinanceRows.Add(Line("CASH CHANGE (result + transfers)", _ => true, true, ResultRowBrush));
 
         // Chart: last 30 finished days.

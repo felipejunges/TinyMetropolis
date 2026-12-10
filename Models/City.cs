@@ -83,12 +83,7 @@ public sealed partial class City
         Time = 0;
         LastIncome = 0;
         LastExpenses = 0;
-        Loan = 0;
-        Invested = 0;
-        TotalInterestPaid = 0;
-        TotalInterestEarned = 0;
-        LastLoanInterest = 0;
-        LastInvestmentInterest = 0;
+        ClearBank();
         Inventory.Clear();
         foreach (var item in ItemResolver.All) Inventory[item.Code] = 0;
         Xp = 0;
@@ -1157,13 +1152,8 @@ public sealed partial class City
             upkeep += amount;
         }
 
-        // Bank: interest is settled every day together with taxes and upkeep.
-        LastLoanInterest = DailyLoanInterest;
-        LastInvestmentInterest = DailyInvestmentInterest;
-        TotalInterestPaid += LastLoanInterest;
-        TotalInterestEarned += LastInvestmentInterest;
-        Cash(FinanceCategory.InvestmentInterest, LastInvestmentInterest);
-        Cash(FinanceCategory.LoanInterest, -LastLoanInterest);
+        // Bank: loan installments and investment interest are settled with taxes and upkeep.
+        SettleBank();
 
         var income = taxes + LastInvestmentInterest;
         var expenses = upkeep + LastLoanInterest;
@@ -1214,6 +1204,8 @@ public sealed partial class City
         FinanceCategory.Taxes => ExpectedTaxes,
         FinanceCategory.InvestmentInterest => DailyInvestmentInterest,
         FinanceCategory.LoanInterest => -DailyLoanInterest,
+        FinanceCategory.Repaid => -DailyLoanPrincipal,
+        FinanceCategory.Withdrawn => MaturingTonight,
         FinanceCategory.UpkeepRoads or FinanceCategory.UpkeepUtilities or FinanceCategory.UpkeepServices or FinanceCategory.UpkeepIndustry
             => -ExpectedUpkeep.Where(u => u.Category == c).Sum(u => u.Amount),
         _ => null
@@ -1339,103 +1331,6 @@ public sealed partial class City
             RaiseMessage(text + " A hospital nearby cures it and stops it from spreading!");
             Alert?.Invoke(text, h.X, h.Y);
         }
-    }
-
-    // -------------------------------------------------------------------- bank
-
-    public const double LoanRatePerDay = 0.005;       // 0.5% per day
-    public const double InvestmentRatePerDay = 0.002; // 0.2% per day
-    public const long MinInvestment = 1000;
-
-    /// <summary>Money owed to the bank (principal).</summary>
-    public long Loan { get; private set; }
-
-    /// <summary>Money deposited in the bank, earning interest.</summary>
-    public long Invested { get; private set; }
-
-    public long LastLoanInterest { get; private set; }
-    public long LastInvestmentInterest { get; private set; }
-    public long TotalInterestPaid { get; private set; }
-    public long TotalInterestEarned { get; private set; }
-
-    public long DailyLoanInterest => (long)Math.Ceiling(Loan * LoanRatePerDay);
-    public long DailyInvestmentInterest => (long)Math.Floor(Invested * InvestmentRatePerDay);
-    public long NetWorth => Money + Invested - Loan;
-
-    /// <summary>The bank lends more to bigger cities.</summary>
-    public long CreditLimit => 10_000 + Population * 25L + _buildings.Count(b => b.Type != BuildingType.Road) * 200L;
-
-    public long AvailableCredit => Math.Max(0, CreditLimit - Loan);
-
-    public string? CheckLoan(long amount)
-    {
-        if (amount <= 0) return "Enter an amount";
-        if (amount > AvailableCredit) return $"The bank only lends you up to ${AvailableCredit:N0} more";
-        return null;
-    }
-
-    public bool TryTakeLoan(long amount, out string? error)
-    {
-        error = CheckLoan(amount);
-        if (error != null) return false;
-        Loan += amount;
-        Cash(FinanceCategory.Borrowed, amount);
-        RaiseChanged();
-        return true;
-    }
-
-    public string? CheckRepay(long amount)
-    {
-        if (Loan == 0) return "You have no loan";
-        if (amount <= 0) return "Enter an amount";
-        if (amount > Loan) return $"You only owe ${Loan:N0}";
-        if (amount > Money) return "Not enough cash";
-        return null;
-    }
-
-    public bool TryRepay(long amount, out string? error)
-    {
-        error = CheckRepay(amount);
-        if (error != null) return false;
-        Loan -= amount;
-        Cash(FinanceCategory.Repaid, -amount);
-        RaiseChanged();
-        return true;
-    }
-
-    public string? CheckInvest(long amount)
-    {
-        if (amount < MinInvestment) return $"Minimum investment is ${MinInvestment:N0}";
-        if (amount > Money) return "Not enough cash";
-        return null;
-    }
-
-    public bool TryInvest(long amount, out string? error)
-    {
-        error = CheckInvest(amount);
-        if (error != null) return false;
-        Cash(FinanceCategory.Invested, -amount);
-        Invested += amount;
-        RaiseChanged();
-        return true;
-    }
-
-    public string? CheckWithdraw(long amount)
-    {
-        if (Invested == 0) return "You have no investments";
-        if (amount <= 0) return "Enter an amount";
-        if (amount > Invested) return $"You only have ${Invested:N0} invested";
-        return null;
-    }
-
-    public bool TryWithdraw(long amount, out string? error)
-    {
-        error = CheckWithdraw(amount);
-        if (error != null) return false;
-        Invested -= amount;
-        Cash(FinanceCategory.Withdrawn, amount);
-        RaiseChanged();
-        return true;
     }
 
     // -------------------------------------------------------------- production
@@ -1802,8 +1697,8 @@ public sealed partial class City
         Time = Time,
         LastIncome = LastIncome,
         LastExpenses = LastExpenses,
-        Loan = Loan,
-        Invested = Invested,
+        Loans = _loans.ToList(),
+        Deposits = _deposits.ToList(),
         TotalInterestPaid = TotalInterestPaid,
         TotalInterestEarned = TotalInterestEarned,
         Inventory = Inventory.Where(i => i.Value > 0).ToDictionary(i => i.Key, i => i.Value),
@@ -1861,10 +1756,7 @@ public sealed partial class City
         Time = Math.Max(0, data.Time);
         LastIncome = data.LastIncome;
         LastExpenses = data.LastExpenses;
-        Loan = Math.Max(0, data.Loan);
-        Invested = Math.Max(0, data.Invested);
-        TotalInterestPaid = data.TotalInterestPaid;
-        TotalInterestEarned = data.TotalInterestEarned;
+        RestoreBank(data);
         foreach (var (code, count) in data.Inventory)
             if (ItemResolver.Find(code) != null) Inventory[code] = count;
         Xp = Math.Max(0, data.Xp);
