@@ -13,7 +13,7 @@ namespace TinyMetropolis.Models;
 public sealed partial class City
 {
     /// <summary>Overtime points available (0 – <see cref="OvertimeRules.Max"/>).</summary>
-    public int Overtime { get; private set; } = OvertimeRules.Max;
+    public int Overtime { get; private set; } = OvertimeRules.Start;
 
     /// <summary>Real moment (UTC) the refill timer counts from; reset while the pool is full.</summary>
     private DateTime _overtimeClockUtc = DateTime.UtcNow;
@@ -92,9 +92,10 @@ public sealed partial class City
         return minutes >= 60 ? $"{minutes / 60}h {minutes % 60:00}m" : $"{Math.Max(1, minutes)}m";
     }
 
+    /// <summary>New city (also the reset before loading, which RestoreOvertime then overrides).</summary>
     private void ClearOvertime()
     {
-        Overtime = OvertimeRules.Max;
+        Overtime = OvertimeRules.Start;
         _overtimeClockUtc = DateTime.UtcNow;
     }
 
