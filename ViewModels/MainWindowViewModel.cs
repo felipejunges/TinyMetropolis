@@ -1151,12 +1151,32 @@ public partial class MainWindowViewModel : ViewModelBase
         RefreshOrder();
     }
 
+    // Refusing asks first: the button only opens this dialog; the order is turned down on "Refuse order".
+    [ObservableProperty] private bool _isRefuseDialogOpen;
+    [ObservableProperty] private string _refuseDialogInfo = "";
+
     [RelayCommand]
     private void RefuseOrder()
     {
+        if (City.Order is not { State: OrderState.Open }) { Log("No open order right now"); return; }
+        RefuseDialogInfo = "The truck leaves without the items and today's reward is gone. You lose nothing else" +
+                           (City.OrderStreak > 0
+                               ? $": your {City.OrderStreak}-day streak is kept (it just doesn't grow today)."
+                               : ".") +
+                           $"\nThe next order comes tomorrow at {OrderRules.OpenTime:HH:mm}.";
+        IsRefuseDialogOpen = true;
+    }
+
+    [RelayCommand]
+    private void ConfirmRefuse()
+    {
+        IsRefuseDialogOpen = false;
         if (!City.TryRefuseOrder(out var error)) Log(error!);
         RefreshOrder();
     }
+
+    [RelayCommand]
+    private void CancelRefuse() => IsRefuseDialogOpen = false;
 
     /// <summary>Good news about the order: green pop-up; clicking opens the order window.</summary>
     private void OnOrderNews(string text)
@@ -1796,6 +1816,12 @@ public partial class MainWindowViewModel : ViewModelBase
     /// <summary>Right-click / Esc: closes the bank dialog, cancels a road in progress, then the tool.</summary>
     public void CancelTool()
     {
+        if (IsRefuseDialogOpen)
+        {
+            CancelRefuse();
+            return;
+        }
+
         if (IsFinanceVisible)
         {
             IsFinanceVisible = false;

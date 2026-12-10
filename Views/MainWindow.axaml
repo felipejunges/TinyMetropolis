@@ -911,5 +911,21 @@
             </StackPanel>
         </Border>
     </Border>
+
+    <!-- Refuse-order confirmation -->
+    <Border IsVisible="{Binding IsRefuseDialogOpen}" Background="#99000000">
+        <Border Background="#1F242B" BorderBrush="#FF4D3D" BorderThickness="1" CornerRadius="8"
+                Padding="22" Width="420" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <StackPanel Spacing="12">
+                <TextBlock Text="✋ Refuse today's order?" FontSize="18" FontWeight="Bold" TextWrapping="Wrap"/>
+                <TextBlock Text="{Binding RefuseDialogInfo}" TextWrapping="Wrap" FontSize="13" Foreground="#C0C7CF"/>
+                <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                    <Button Content="Keep the order" Command="{Binding CancelRefuseCommand}" IsCancel="True" IsDefault="True"/>
+                    <Button Content="✋ Refuse order" Command="{Binding ConfirmRefuseCommand}"
+                            Foreground="#FF4D3D" FontWeight="SemiBold"/>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+    </Border>
     </Grid>
 </Window>
