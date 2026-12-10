@@ -164,9 +164,9 @@
                 <Button Classes="compact" Content="📊 Finances" Command="{Binding OpenFinancesCommand}"
                         ToolTip.Tip="Income and expenses by type"/>
                 <Button Classes="compact" Content="📦 Warehouse" Command="{Binding OpenWarehouseCommand}"
-                        ToolTip.Tip="Warehouse stock: sell items, send ready products (F6)"/>
+                        ToolTip.Tip="Warehouse stock: sell items, send ready products (F3)"/>
                 <Button Classes="compact" Content="🤖 Auto-build" Command="{Binding OpenAutoBuildCommand}"
-                        ToolTip.Tip="Keep a stock of basic materials: orders them in free Materials Factory slots (F5)"/>
+                        ToolTip.Tip="Keep a stock of basic materials: orders them in free Materials Factory slots (F2)"/>
                 <Button Classes="compact" Content="💾 Save" Command="{Binding SaveNowCommand}"
                         ToolTip.Tip="Save now (the game also saves itself every minute)"/>
                 <Button Classes="compact" Content="🏠 Menu" Command="{Binding OpenMenuCommand}"
@@ -665,7 +665,7 @@
             <DockPanel>
                 <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
                     <TextBlock Text="🤖 Auto-build" FontSize="24" FontWeight="Bold" VerticalAlignment="Center"/>
-                    <Button Grid.Column="1" Content="✕ Close" Command="{Binding CloseAutoBuildCommand}" ToolTip.Tip="Esc or F5"/>
+                    <Button Grid.Column="1" Content="✕ Close" Command="{Binding CloseAutoBuildCommand}" ToolTip.Tip="Esc or F2"/>
                 </Grid>
                 <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" FontSize="13" Foreground="#C0C7CF" Margin="0,0,0,10"
                            Text="Set how many of each material you want. To make = wanted − in warehouse − in production (including items ready to send). Missing items are ordered in free slots of working Materials Factories, one of each material per round, as long as there is cash."/>
@@ -874,14 +874,14 @@
         </Border>
     </Border>
 
-    <!-- Warehouse (F6) -->
+    <!-- Warehouse (F3) -->
     <Border IsVisible="{Binding IsWarehouseVisible}" Background="#CC000000">
         <Border Background="#1A1E24" CornerRadius="10" BorderBrush="#333A43" BorderThickness="1"
                 Width="640" Margin="30,24" Padding="22,18">
             <DockPanel>
                 <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
                     <TextBlock Text="📦 Warehouse" FontSize="24" FontWeight="Bold" VerticalAlignment="Center"/>
-                    <Button Grid.Column="1" Content="✕ Close" Command="{Binding CloseWarehouseCommand}" ToolTip.Tip="Esc or F6"/>
+                    <Button Grid.Column="1" Content="✕ Close" Command="{Binding CloseWarehouseCommand}" ToolTip.Tip="Esc or F3"/>
                 </Grid>
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Top" Spacing="6" Margin="0,0,0,8">

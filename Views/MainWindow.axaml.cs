@@ -52,7 +52,7 @@ public partial class MainWindow : Window
     }
 
     // Listens even when a focused control (e.g. an Auto-build number box) already handled the key,
-    // so Esc and the F5/F6 shortcuts always work.
+    // so Esc and the F2/F3 shortcuts always work.
     private void OnWindowKeyDown(object? sender, KeyEventArgs e)
     {
         if (Vm is not { } vm) return;

@@ -1299,7 +1299,7 @@ public partial class MainWindowViewModel : ViewModelBase
     [RelayCommand]
     private void CloseAutoBuild() => IsAutoBuildVisible = false;
 
-    // Warehouse window (F6): stock by group, selling and "send all". The list itself is StockGroups (RefreshStock).
+    // Warehouse window (F3): stock by group, selling and "send all". The list itself is StockGroups (RefreshStock).
     [ObservableProperty] private bool _isWarehouseVisible;
 
     [RelayCommand]
@@ -1322,18 +1322,18 @@ public partial class MainWindowViewModel : ViewModelBase
         IsWarehouseVisible = false;
     }
 
-    /// <summary>Keyboard shortcuts: F5 = auto-build, F6 = warehouse (each key also closes its screen). False if not handled.</summary>
+    /// <summary>Keyboard shortcuts: F2 = auto-build, F3 = warehouse (each key also closes its screen). False if not handled.</summary>
     public bool HandleShortcut(Avalonia.Input.Key key)
     {
         if (IsStartScreenVisible || IsBankDialogOpen || IsRushDialogOpen || IsExpandDialogOpen || IsRefuseDialogOpen)
             return false;
         switch (key)
         {
-            case Avalonia.Input.Key.F5:
+            case Avalonia.Input.Key.F2:
                 if (IsAutoBuildVisible) CloseAutoBuild();
                 else OpenAutoBuild();
                 return true;
-            case Avalonia.Input.Key.F6:
+            case Avalonia.Input.Key.F3:
                 if (IsWarehouseVisible) CloseWarehouse();
                 else OpenWarehouse();
                 return true;
