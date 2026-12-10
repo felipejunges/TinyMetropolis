@@ -1275,6 +1275,9 @@ public partial class MainWindowViewModel : ViewModelBase
 
     [ObservableProperty] private bool _isAutoBuildVisible;
     [ObservableProperty] private bool _autoBuildEnabled;
+    [ObservableProperty] private bool _autoBuildSendFirst;
+
+    partial void OnAutoBuildSendFirstChanged(bool value) => City.AutoBuildSendFirst = value;
     [ObservableProperty] private string _autoBuildSummary = "";
     [ObservableProperty] private string _autoBuildResult = "";
     public ObservableCollection<AutoBuildRowViewModel> AutoBuildRows { get; } = new();
@@ -1287,6 +1290,7 @@ public partial class MainWindowViewModel : ViewModelBase
         AutoBuildRows.Clear();
         foreach (var item in City.AutoBuildItems) AutoBuildRows.Add(new AutoBuildRowViewModel(City, item));
         AutoBuildEnabled = City.AutoBuildEnabled;
+        AutoBuildSendFirst = City.AutoBuildSendFirst;
         AutoBuildResult = "";
         IsAutoBuildVisible = true;
         RefreshAutoBuild();
@@ -1348,8 +1352,10 @@ public partial class MainWindowViewModel : ViewModelBase
     [RelayCommand]
     private void RunAutoBuild()
     {
+        var sent = City.AutoBuildSendFirst ? City.SendReadyAutoBuildItems() : 0;
         var ordered = City.RunAutoBuild();
-        AutoBuildResult = ordered > 0 ? $"Ordered {ordered} item(s)." : "Nothing could be ordered right now — see the status column.";
+        AutoBuildResult = (sent > 0 ? $"Sent {sent} ready item(s) to the warehouse. " : "") +
+                          (ordered > 0 ? $"Ordered {ordered} item(s)." : "Nothing could be ordered right now — see the status column.");
         RefreshAutoBuild();
     }
 

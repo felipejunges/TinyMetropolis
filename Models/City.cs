@@ -95,6 +95,7 @@ public sealed partial class City
         Finance.Reset(0);
         AutoBuildTargets.Clear();
         AutoBuildEnabled = false;
+        AutoBuildSendFirst = false;
         ClearOrders();
         ClearOvertime();
         ClearLand();
@@ -1477,6 +1478,25 @@ public sealed partial class City
     /// <summary>When on, <see cref="RunAutoBuild"/> runs on every tick.</summary>
     public bool AutoBuildEnabled { get; set; }
 
+    /// <summary>When on, every auto-build run first sends the ready auto-build items (materials) to the warehouse,
+    /// which frees their factory slots. Other ready products stay where they are.</summary>
+    public bool AutoBuildSendFirst { get; set; }
+
+    private static readonly HashSet<IItem> AutoBuildItemSet = new(Materials.All);
+
+    /// <summary>Sends the ready items auto-build can make to the warehouse, factory by factory. Returns units sent.</summary>
+    public int SendReadyAutoBuildItems()
+    {
+        var sent = 0;
+        foreach (var b in _buildings)
+        {
+            if (b.Factory is not { ReadyCount: > 0 } f || !f.Queue.Any(s => s.IsReady && AutoBuildItemSet.Contains(s.Item))) continue;
+            sent += SendToWarehouse(b, out _, filter: AutoBuildItemSet.Contains);
+        }
+
+        return sent;
+    }
+
     public int AutoBuildTarget(IItem item) => AutoBuildTargets.GetValueOrDefault(item.Code);
 
     public void SetAutoBuildTarget(IItem item, int quantity)
@@ -1519,6 +1539,8 @@ public sealed partial class City
     /// </summary>
     public int RunAutoBuild()
     {
+        if (AutoBuildSendFirst) SendReadyAutoBuildItems();
+
         // Cheap early exit (this runs every tick): one pass over the buildings.
         var factories = _buildings.Where(b => b.Factory != null).ToList();
         var free = factories.Where(b => b.Operational && b.Factory!.HasFreeSpace).ToList();
@@ -1677,14 +1699,15 @@ public sealed partial class City
     /// Moves ready items into the warehouses, freeing their queue slots (only <paramref name="only"/>
     /// when given). Returns the amount sent.
     /// </summary>
-    public int SendToWarehouse(Building building, out string? error, ProductionSlot? only = null)
+    /// <param name="filter">When given, only ready items it accepts are sent (auto-build: materials).</param>
+    public int SendToWarehouse(Building building, out string? error, ProductionSlot? only = null, Func<IItem, bool>? filter = null)
     {
         error = CheckSend(building);
         if (error == null && only != null && !only.IsReady) error = "This item isn't ready";
         if (error != null) return 0;
         var factory = building.Factory!;
         var sent = 0;
-        foreach (var slot in factory.Queue.Where(s => s.IsReady && (only == null || s == only)).ToList())
+        foreach (var slot in factory.Queue.Where(s => s.IsReady && (only == null || s == only) && (filter == null || filter(s.Item))).ToList())
         {
             if (StoredItems >= WarehouseCapacity) break;
             Inventory[slot.Item.Code]++;
@@ -1692,7 +1715,7 @@ public sealed partial class City
             sent++;
         }
 
-        if (factory.ReadyCount > 0 && only == null) error = "Warehouses are full";
+        if (only == null && factory.Queue.Any(s => s.IsReady && (filter == null || filter(s.Item)))) error = "Warehouses are full";
         var target = _buildings.FirstOrDefault(w => w.Type == BuildingType.Warehouse && w.Operational && ReachableByRoad(building, w));
         if (sent > 0 && target != null) Traffic.SpawnTruck(building, target);
         RaiseChanged();
@@ -1793,6 +1816,7 @@ public sealed partial class City
         Overtime = Overtime,
         OvertimeClockUtc = _overtimeClockUtc,
         AutoBuildEnabled = AutoBuildEnabled,
+        AutoBuildSendFirst = AutoBuildSendFirst,
         AutoBuildTargets = AutoBuildTargets.Count == 0 ? null : new Dictionary<string, int>(AutoBuildTargets),
         FinanceToday = Finance.Today,
         FinanceHistory = Finance.History,
@@ -1846,6 +1870,7 @@ public sealed partial class City
         foreach (var (code, qty) in data.AutoBuildTargets ?? new Dictionary<string, int>())
             if (qty > 0 && AutoBuildItems.Any(i => i.Code == code)) AutoBuildTargets[code] = qty;
         AutoBuildEnabled = data.AutoBuildEnabled;
+        AutoBuildSendFirst = data.AutoBuildSendFirst;
         RestoreOrders(data);
         RestoreOvertime(data);
         // Saves from before sewage existed get the same grace as a new city, starting now.

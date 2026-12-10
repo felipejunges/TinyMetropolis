@@ -671,7 +671,7 @@
                            Text="Set how many of each material you want. To make = wanted − in warehouse − in production (including items ready to send). Missing items are ordered in free slots of working Materials Factories, one of each material per round, as long as there is cash."/>
 
                 <Border DockPanel.Dock="Top" Background="#262C34" CornerRadius="8" Padding="12,10" Margin="0,0,0,12">
-                    <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+                    <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto">
                         <ToggleSwitch IsChecked="{Binding AutoBuildEnabled}" OnContent="Automatic: on" OffContent="Automatic: off"
                                       VerticalAlignment="Center"
                                       ToolTip.Tip="When on, missing items are ordered as soon as a slot frees up (also while the game is closed)"/>
@@ -681,7 +681,10 @@
                         </StackPanel>
                         <Button Grid.Column="2" Content="Clear all" Command="{Binding ClearAutoBuildTargetsCommand}"
                                 VerticalAlignment="Center" Margin="0,0,8,0"/>
-                        <Button Grid.Column="3" Content="▶ Produce now" Command="{Binding RunAutoBuildCommand}"
+                        <CheckBox Grid.Column="3" IsChecked="{Binding AutoBuildSendFirst}" VerticalAlignment="Center"
+                                  Margin="0,0,8,0" FontSize="13" Content="First, send ready items to the warehouse"
+                                  ToolTip.Tip="Before ordering, ready materials (only the items auto-build makes) go to the warehouse, freeing their factory slots. Applies to “Produce now” and to automatic mode."/>
+                        <Button Grid.Column="4" Content="▶ Produce now" Command="{Binding RunAutoBuildCommand}"
                                 Classes="accent" VerticalAlignment="Center"/>
                     </Grid>
                 </Border>

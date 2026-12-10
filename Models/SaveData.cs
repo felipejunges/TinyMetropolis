@@ -32,6 +32,8 @@ public sealed class SaveData
     /// <summary>Auto-build: wanted stock per material code (null in older saves).</summary>
     public Dictionary<string, int>? AutoBuildTargets { get; set; }
     public bool AutoBuildEnabled { get; set; }
+    /// <summary>Auto-build first sends ready materials to the warehouse (false in older saves).</summary>
+    public bool AutoBuildSendFirst { get; set; }
 
     /// <summary>Daily delivery order (null before the first one or in older saves).</summary>
     public SavedOrder? DailyOrder { get; set; }
