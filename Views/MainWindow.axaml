@@ -254,6 +254,8 @@
                         <StackPanel Spacing="8" Margin="4,0,8,0">
                             <TextBlock Text="{Binding SelectedInfo}" TextWrapping="Wrap" FontSize="13"
                                        IsVisible="{Binding !IsFactorySelected}"/>
+                            <Button Content="🚚 Move" Command="{Binding MoveSelectedCommand}" IsVisible="{Binding CanMoveSelected}"
+                                    FontSize="12" ToolTip.Tip="Pick it up, then click its new place on the map (free). Esc or right-click cancels."/>
                             <!-- Factories: the information folds away to leave room for the slots -->
                             <Expander IsVisible="{Binding IsFactorySelected}" IsExpanded="{Binding IsFactoryInfoExpanded}"
                                       HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="10,6">

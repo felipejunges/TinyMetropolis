@@ -29,6 +29,8 @@ public enum ToolKind
     Select,
     Build,
     Bulldoze,
+    /// <summary>Pick up a construction, then click its new place (free; see City.TryMove).</summary>
+    Move,
     /// <summary>Buy a land plot next to the city (<see cref="LandRules"/>).</summary>
     Expand
 }
@@ -544,6 +546,7 @@ public partial class MainWindowViewModel : ViewModelBase
     private void EnterGame()
     {
         IsStartScreenVisible = false;
+        MovingBuilding = null; // belonged to the previous city
         Speed = 1;
         _sinceAutoSave = 0;
         UpdateTitle();
@@ -627,6 +630,7 @@ public partial class MainWindowViewModel : ViewModelBase
             new("🛠 Tools",
                 new ToolItem(ToolKind.Select, null, "Select", "Inspect / produce / upgrade", Colors.SlateGray),
                 new ToolItem(ToolKind.Bulldoze, null, "Bulldoze", "Demolish (no refund)", Colors.IndianRed),
+                new ToolItem(ToolKind.Move, null, "Move", "Pick up a construction, then click its new place (free)", Colors.SteelBlue),
                 new ToolItem(ToolKind.Expand, null, "Expand land",
                     $"Buy a {LandRules.PlotSize}x{LandRules.PlotSize} plot next to the city: {LandRules.PlotCostText}", Colors.SaddleBrown)),
             new("🛣 Roads", Build(BuildingType.Road)),
@@ -849,6 +853,7 @@ public partial class MainWindowViewModel : ViewModelBase
     {
         foreach (var t in Tools) t.IsSelected = t == value;
         RoadStart = null;
+        MovingBuilding = null;
         RedrawRequested?.Invoke();
     }
 
@@ -1652,6 +1657,7 @@ public partial class MainWindowViewModel : ViewModelBase
         ProductOptions.Clear();
         Slots.Clear();
         IsFactorySelected = b?.IsFactory == true;
+        CanMoveSelected = b != null && City.CheckMoveSource(b) == null;
         IsHouseSelected = b?.Type == BuildingType.House;
         // Houses have no request while residents settle in (it is picked when the cooldown ends).
         // Warehouses always show the special items for their next level.
@@ -1813,6 +1819,10 @@ public partial class MainWindowViewModel : ViewModelBase
                 break;
             }
 
+            case ToolKind.Move:
+                if (!isDrag) HandleMoveClick(x, y);
+                break;
+
             case ToolKind.Expand:
             {
                 if (isDrag) break;
@@ -1839,6 +1849,65 @@ public partial class MainWindowViewModel : ViewModelBase
             }
         }
     }
+
+    // ---- Move tool: the first click picks a construction up, the second puts it down (free).
+
+    /// <summary>Construction being moved (the map draws it following the mouse), or null.</summary>
+    public Building? MovingBuilding { get; private set; }
+
+    /// <summary>Tile of <see cref="MovingBuilding"/> that was grabbed, relative to its top-left corner.</summary>
+    private (int DX, int DY) _moveGrab;
+
+    /// <summary>Top-left tile <see cref="MovingBuilding"/> would get with the mouse on (x, y).</summary>
+    public (int X, int Y) MoveTarget(int x, int y) => (x - _moveGrab.DX, y - _moveGrab.DY);
+
+    private void PickUp(Building b, int grabX, int grabY)
+    {
+        MovingBuilding = b;
+        _moveGrab = (grabX - b.X, grabY - b.Y);
+        RedrawRequested?.Invoke();
+    }
+
+    private void HandleMoveClick(int x, int y)
+    {
+        if (MovingBuilding is not { } moving)
+        {
+            if (City.At(x, y) is not { } b) return;
+            if (City.CheckMoveSource(b) is { } sourceError) LogOnce(sourceError);
+            else PickUp(b, x, y);
+            return;
+        }
+
+        var (tx, ty) = MoveTarget(x, y);
+        if (tx == moving.X && ty == moving.Y)
+        {
+            MovingBuilding = null; // put back where it was
+            RedrawRequested?.Invoke();
+            return;
+        }
+
+        if (!City.TryMove(moving, tx, ty, out var error))
+        {
+            LogOnce(error!);
+            return;
+        }
+
+        // One move per pick: back to Select, with the moved construction in the inspector.
+        SelectedTool = Tools[0];
+        SelectedBuilding = moving;
+    }
+
+    /// <summary>Inspector button: picks the selected construction up by its center.</summary>
+    [RelayCommand]
+    private void MoveSelected()
+    {
+        if (SelectedBuilding is not { } b) return;
+        if (City.CheckMoveSource(b) is { } error) { Log(error); return; }
+        SelectedTool = Tools.First(t => t.Kind == ToolKind.Move);
+        PickUp(b, b.X + (b.Width - 1) / 2, b.Y + (b.Height - 1) / 2);
+    }
+
+    [ObservableProperty] private bool _canMoveSelected;
 
     // Bulldoze is one-shot: after demolishing, the tool goes back to Select when the mouse is released
     // (not on the first demolish, so dragging still clears several tiles in one stroke).
@@ -1891,7 +1960,12 @@ public partial class MainWindowViewModel : ViewModelBase
             return;
         }
 
-        if (RoadStart != null) RoadStart = null;
+        if (MovingBuilding != null)
+        {
+            MovingBuilding = null;
+            RedrawRequested?.Invoke();
+        }
+        else if (RoadStart != null) RoadStart = null;
         else SelectedTool = Tools[0];
     }
 

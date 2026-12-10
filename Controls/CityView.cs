@@ -943,6 +943,12 @@ public sealed class CityView : Control
             return;
         }
 
+        if (tool.Kind == ToolKind.Move)
+        {
+            DrawMoveGhost(ctx, city, h);
+            return;
+        }
+
         if (tool.Kind == ToolKind.Bulldoze)
         {
             if (city.At(h.X, h.Y) is { } target)
@@ -976,6 +982,39 @@ public sealed class CityView : Control
 
         // Show where the road requirement can be satisfied.
         if (error != null) DrawHint(ctx, error, rect);
+    }
+
+    private static readonly Pen MoveFromPen = new(Brushes.Gold, 2, DashStyle.Dash);
+
+    /// <summary>Move tool: before the pick, the construction under the mouse; after it, its old place and the new one.</summary>
+    private void DrawMoveGhost(DrawingContext ctx, City city, (int X, int Y) hover)
+    {
+        if (_vm!.MovingBuilding is not { } moving || !city.Buildings.Contains(moving))
+        {
+            var hoverRect = new Rect(hover.X * T, hover.Y * T, T, T);
+            if (city.At(hover.X, hover.Y) is not { } b)
+            {
+                ctx.DrawRectangle(null, new Pen(Brushes.White, 1), hoverRect);
+                DrawHint(ctx, "Click a construction to move it (free)", hoverRect);
+                return;
+            }
+
+            var pickError = city.CheckMoveSource(b);
+            var footprint = Footprint(b);
+            ctx.FillRectangle(new SolidColorBrush(pickError == null ? Color.FromArgb(90, 80, 160, 255) : Color.FromArgb(90, 255, 60, 60)), footprint);
+            ctx.DrawRectangle(null, new Pen(Brushes.White, 1.5), footprint);
+            DrawHint(ctx, pickError ?? $"Click to pick up the {b.DisplayName}", footprint);
+            return;
+        }
+
+        ctx.DrawRectangle(null, MoveFromPen, Footprint(moving).Deflate(1));
+        var (x, y) = _vm.MoveTarget(hover.X, hover.Y);
+        var rect = new Rect(x * T, y * T, moving.Width * T, moving.Height * T);
+        var same = x == moving.X && y == moving.Y;
+        var error = same ? null : city.CheckMove(moving, x, y);
+        ctx.FillRectangle(new SolidColorBrush(error == null ? Color.FromArgb(120, 80, 255, 80) : Color.FromArgb(120, 255, 60, 60)), rect);
+        ctx.DrawRectangle(null, new Pen(Brushes.White, 1.5), rect);
+        DrawHint(ctx, same ? "Click to put it back · Esc cancels" : error ?? "Click to move here (free) · Esc cancels", rect);
     }
 
     /// <summary>Two-click road preview: start marker, planned route, cost or problem.</summary>

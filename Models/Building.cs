@@ -22,8 +22,11 @@ public sealed class Building
     public int Id { get; }
     public BuildingDef Def { get; }
     public BuildingType Type => Def.Type;
-    public int X { get; }
-    public int Y { get; }
+    public int X { get; private set; }
+    public int Y { get; private set; }
+
+    /// <summary>New top-left tile; only <see cref="City.TryMove"/> calls this (it also updates the grid).</summary>
+    internal void MoveTo(int x, int y) => (X, Y) = (x, y);
     public int Width => Def.Width;
     public int Height => Def.Height;
     public bool IsHighway { get; }
