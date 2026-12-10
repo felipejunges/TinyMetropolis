@@ -9,7 +9,7 @@ namespace TinyMetropolis.Models;
 public static class OvertimeRules
 {
     /// <summary>Most Overtime the pool holds; refills while full are lost. Below <see cref="MaxCost"/>: items with
-    /// more than 120 minutes left (cost 12+) can't be rushed until they get there.</summary>
+    /// more than 120 minutes left (cost 11+) can't be rushed until they get there.</summary>
     public const int Max = 10;
 
     /// <summary>Overtime a new city starts with (it then earns one per <see cref="RefillEvery"/>). Older saves start full.</summary>
@@ -22,15 +22,17 @@ public static class OvertimeRules
     public static readonly TimeSpan CooldownPerPoint = TimeSpan.FromMinutes(15);
 
     /// <summary>
-    /// Upper bounds (PhilCity minutes of production left) of the tiers 1–9; above the last one the
-    /// tier is 10 (the longest item, Electrical components, takes 420 minutes).
+    /// Upper bounds (PhilCity minutes of production left) of the tiers 1–19; above the last one the
+    /// tier is 20 (the longest item, Electrical components, takes 420 minutes). Even tiers keep the
+    /// limits of the old 2-points-per-tier table; odd tiers sit halfway, so totals stay the same.
     /// </summary>
-    private static readonly int[] TierMinutes = { 15, 30, 60, 90, 120, 180, 240, 300, 360 };
+    private static readonly int[] TierMinutes =
+        { 8, 15, 22, 30, 45, 60, 75, 90, 105, 120, 150, 180, 210, 240, 270, 300, 330, 360, 390 };
 
-    /// <summary>Overtime points per tier (tier 1 costs this, tier 10 costs 10× this).</summary>
-    public const int PointsPerTier = 2;
+    /// <summary>Overtime points per tier (tier 1 costs this, tier 20 costs 20× this).</summary>
+    public const int PointsPerTier = 1;
 
-    public const int MaxCost = 10 * PointsPerTier;
+    public const int MaxCost = 20 * PointsPerTier;
 
     /// <summary>Overtime needed to finish an item with the given PhilCity minutes of production left.</summary>
     public static int Cost(double minutesLeft)
