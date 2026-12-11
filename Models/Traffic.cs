@@ -146,6 +146,7 @@ public sealed class TrafficSim
     private const double Step = 0.05;        // simulation sub-step
     private const double SpawnInterval = 0.35;
     private const int MaxCars = 160;
+    private const double CrossTime = 0.8;    // seconds to get from the stop line to clear of the box
 
     private readonly City _city;
     private readonly Random _rng = new();
@@ -321,11 +322,36 @@ public sealed class TrafficSim
 
     public static Axis AxisOf((int DX, int DY) d) => d.DX == 0 ? Axis.NorthSouth : Axis.EastWest;
 
-    private static (int DX, int DY)? ApproachOf(Car o, (int X, int Y) box)
+    /// <summary>
+    /// How a car crosses <paramref name="box"/>: its heading in and its heading out (null when its
+    /// route ends on the box tile, or it spawned there).
+    /// </summary>
+    private static ((int DX, int DY) In, (int DX, int DY)? Out)? MovementOf(Car o, (int X, int Y) box)
     {
-        if (o.To == box) return Dir(o.From, box);
-        if (o.From == box && o.Seg > 0) return Dir(o.Path[o.Seg - 1], box);
+        if (o.To == box) return (Dir(o.From, box), o.After is { } a ? Dir(box, a) : null);
+        if (o.From == box && o.Seg > 0) return (Dir(o.Path[o.Seg - 1], box), Dir(box, o.To));
         return null;
+    }
+
+    private static bool IsRightTurn((int DX, int DY) i, (int DX, int DY) o) => o == (-i.DY, i.DX);
+
+    /// <summary>
+    /// Whether two movements through the same intersection cross or merge (right-hand traffic).
+    /// Same origin: no (car following handles it). Same exit: yes. Right turns hug the corner and
+    /// only conflict by merging. Opposite origins: only when one turns left. Perpendicular: yes.
+    /// </summary>
+    private static bool Conflicts(((int DX, int DY) In, (int DX, int DY)? Out) a,
+                                  ((int DX, int DY) In, (int DX, int DY)? Out) b)
+    {
+        if (a.In == b.In) return false;
+        if (a.Out is not { } ao || b.Out is not { } bo) return true; // unknown path: be safe
+        if (ao == bo) return true;
+        if (IsRightTurn(a.In, ao) || IsRightTurn(b.In, bo)) return false;
+        var opposite = a.In == (-b.In.DX, -b.In.DY);
+        if (!opposite) return true;
+        // Opposite straights pass side by side; any left turn crosses the other's path (two opposite
+        // lefts both curve through the tile centre).
+        return ao == IntersectionSettings.LeftOf(a.In) || bo == IntersectionSettings.LeftOf(b.In);
     }
 
     private List<Car> CarsOn((int, int) from, (int, int) to) =>
@@ -440,15 +466,16 @@ public sealed class TrafficSim
 
     private bool CanEnter(Car car, (int X, int Y) box, IntersectionSettings? s)
     {
-        // Don't block the box: there must be room on the exit road.
-        if (car.After is { } exit && CarsOn(box, exit).Any(o => o.T < Gap + 0.1))
-            return false;
+        var inside = _byBox.TryGetValue(box, out var list) ? list.Where(o => o != car).ToList() : EmptyCars;
+
+        // Don't block the box: only enter when there is room to stop past it on the exit road.
+        if (!HasRoomAfter(car, box, inside)) return false;
 
         var approach = Dir(car.From, box);
         var axis = AxisOf(approach);
-        var inside = _byBox.TryGetValue(box, out var list) ? list.Where(o => o != car).ToList() : EmptyCars;
-        // Cars already inside coming from another direction would cross our path.
-        var conflict = inside.Any(o => ApproachOf(o, box) != approach);
+        // Cars already inside whose movement crosses or merges with ours.
+        var mine = MovementOf(car, box)!.Value;
+        var conflict = inside.Any(o => MovementOf(o, box) is not { } m || Conflicts(mine, m));
 
         switch (s?.Control ?? IntersectionControl.None)
         {
@@ -473,6 +500,36 @@ public sealed class TrafficSim
             default:
                 return !conflict;
         }
+    }
+
+    /// <summary>
+    /// True when the car, once through <paramref name="box"/>, can stop completely past it on the
+    /// road it joins: the rearmost car ahead on that road (this segment or the next one of the route)
+    /// minus one <see cref="Gap"/> per car already in the box heading the same way must leave room
+    /// for this car's whole body beyond the tile border (T = 0.5 on the segment box → exit).
+    /// </summary>
+    private bool HasRoomAfter(Car car, (int X, int Y) box, List<Car> inside)
+    {
+        if (car.After is not { } exit) return true;
+
+        // Cars ahead, as positions along box → exit (1 = the exit tile's centre), front first.
+        var ahead = CarsOn(box, exit).Where(o => o != car).Select(o => (Pos: o.T, o.Speed)).ToList();
+        if (car.Seg + 3 < car.Path.Count)
+            ahead.AddRange(CarsOn(exit, car.Path[car.Seg + 3]).Select(o => (Pos: 1 + o.T, o.Speed)));
+        if (ahead.Count == 0) return true;
+        ahead.Sort((a, b) => b.Pos.CompareTo(a.Pos));
+
+        // Where they will be by the time this car has crossed the box: moving cars move on, but no
+        // car passes the one in front of it.
+        var rear = double.MaxValue;
+        foreach (var (pos, speed) in ahead)
+            rear = Math.Min(pos + speed * CrossTime, rear - Gap);
+
+        // Cars already allowed into the box and still before it, leaving by the same exit.
+        var queued = inside.Count(o => o.To == box && o.After == exit);
+
+        var clearT = 0.5 + (car.IsTruck ? 0.25 : 0.18); // half the body past the tile border
+        return rear - Gap * (queued + 1) >= clearT;
     }
 
     // ---------------------------------------------------------------- geometry
