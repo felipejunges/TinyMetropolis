@@ -12,7 +12,7 @@ public static class OvertimeRules
     /// more than 120 minutes left (cost 11+) can't be rushed until they get there.</summary>
     public const int Max = 10;
 
-    /// <summary>Overtime a new city starts with (it then earns one per <see cref="RefillEvery"/>). Older saves start full.</summary>
+    /// <summary>Overtime a new city starts with (it then earns one per <see cref="RefillEvery"/>).</summary>
     public const int Start = 0;
 
     /// <summary>Real time to earn one point (also while the game is closed).</summary>

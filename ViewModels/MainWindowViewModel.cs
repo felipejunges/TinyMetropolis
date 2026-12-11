@@ -710,7 +710,6 @@ public partial class MainWindowViewModel : ViewModelBase
         _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(33) };
         if (Design.IsDesignMode) return;
 
-        SaveManager.MigrateLegacyAutoSave();
         ShowStartScreen();
 
         _timer.Tick += OnTick;

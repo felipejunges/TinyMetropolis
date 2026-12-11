@@ -199,49 +199,17 @@ public sealed partial class City
 
     // ----------------------------------------------------------------- saving
 
-    /// <summary>Old saves had one open loan and one investment: they become a 90-day loan and a 30-day investment, starting now.</summary>
-    public const int OldLoanDays = 90, OldInvestmentDays = 30;
-
     private void RestoreBank(SaveData data)
     {
         TotalInterestPaid = data.TotalInterestPaid;
         TotalInterestEarned = data.TotalInterestEarned;
 
-        if (data.Loans != null || data.Deposits != null)
-        {
-            foreach (var l in data.Loans ?? new List<BankLoan>())
-                if (l.DaysLeft > 0 && l.PrincipalLeft + l.InterestLeft > 0)
-                    _loans.Add(l);
-            foreach (var d in data.Deposits ?? new List<BankDeposit>())
-                if (d.DaysLeft > 0 && d.Amount > 0)
-                    _deposits.Add(d);
-        }
-        else
-        {
-            if (data.Loan > 0)
-            {
-                var term = BankRules.Term(OldLoanDays)!;
-                _loans.Add(new BankLoan
-                {
-                    Amount = data.Loan, Days = term.Days, RatePerDay = term.LoanRatePerDay,
-                    PrincipalLeft = data.Loan, InterestLeft = BankRules.LoanInterest(data.Loan, term), DaysLeft = term.Days
-                });
-            }
-
-            if (data.Invested > 0)
-            {
-                var term = BankRules.Term(OldInvestmentDays)!;
-                _deposits.Add(new BankDeposit
-                {
-                    Amount = data.Invested, Days = term.Days, RatePerDay = term.InvestRatePerDay,
-                    InterestLeft = BankRules.InvestInterest(data.Invested, term), DaysLeft = term.Days
-                });
-            }
-
-            if (data.Loan > 0 || data.Invested > 0)
-                RaiseMessage($"🏦 The bank now works with terms: your loan became a {OldLoanDays}-day loan paid daily, " +
-                             $"your investment a {OldInvestmentDays}-day investment.");
-        }
+        foreach (var l in data.Loans ?? new List<BankLoan>())
+            if (l.DaysLeft > 0 && l.PrincipalLeft + l.InterestLeft > 0)
+                _loans.Add(l);
+        foreach (var d in data.Deposits ?? new List<BankDeposit>())
+            if (d.DaysLeft > 0 && d.Amount > 0)
+                _deposits.Add(d);
 
         // Ids: keep the saved ones when they are valid and unique, else number them again.
         var all = _loans.Select(l => l.Id).Concat(_deposits.Select(d => d.Id)).ToList();

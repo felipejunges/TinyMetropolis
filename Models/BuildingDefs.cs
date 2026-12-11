@@ -164,12 +164,6 @@ public static class WarehouseLevels
     /// <summary>$50 per item of the capacity above the first level (the same money per capacity as the old +20 levels).</summary>
     public static int UpgradeCost(int nextLevel) => 500 * (nextLevel - 1);
 
-    /// <summary>Save version from which warehouse levels add <see cref="CapacityPerLevel"/> (before: +20 per level).</summary>
-    public const int TenPerLevelSaveVersion = 11;
-
-    /// <summary>Level, in the +10 scale, of a warehouse saved at an old (+20) level: same capacity.</summary>
-    public static int FromOldLevel(int oldLevel) => 1 + 2 * (Math.Max(oldLevel, 1) - 1);
-
     /// <summary>Up to this capacity an upgrade takes 1 of each special item.</summary>
     public const int FirstItemBand = 100;
 

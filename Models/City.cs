@@ -1780,10 +1780,7 @@ public sealed partial class City
         AutoBuildSendFirst = data.AutoBuildSendFirst;
         RestoreOrders(data);
         RestoreOvertime(data);
-        // Saves from before sewage existed get the same grace as a new city, starting now.
-        SewageGraceUntil = data.SewageGraceUntil ?? Time + SewageGraceDays;
-        if (data.SewageGraceUntil == null)
-            RaiseMessage($"🚽 New: sewage plants. From day {Math.Ceiling(SewageGraceUntil) + 1:0} buildings need sewage treatment to work — build some before then!");
+        SewageGraceUntil = data.SewageGraceUntil;
         Finance.Load(data.FinanceToday, data.FinanceHistory, data.FinanceAllTime, Day);
 
         foreach (var sb in data.Buildings)
@@ -1798,8 +1795,6 @@ public sealed partial class City
 
             var b = AddBuilding(sb.Type, sb.X, sb.Y, sb.IsHighway);
             b.Level = Math.Clamp(sb.Level, b.Type == BuildingType.House ? 0 : 1, b.MaxLevel);
-            if (b.Type == BuildingType.Warehouse && data.Version < WarehouseLevels.TenPerLevelSaveVersion)
-                b.Level = WarehouseLevels.FromOldLevel(b.Level); // keeps the capacity it had
             b.NextUpgradeTime = sb.NextUpgradeTime;
             b.RequestReadyTime = sb.RequestReadyTime;
             b.SickUntil = sb.SickUntil;

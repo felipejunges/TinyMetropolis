@@ -15,10 +15,6 @@ public static class SaveManager
     public static string SavesFolder { get; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "TinyMetropolis", "Saves");
 
-    /// <summary>Where older versions of the game kept their single auto-save.</summary>
-    private static readonly string LegacyAutoSave = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TinyMetropolis", "autosave.json");
-
     public static IReadOnlyList<SavedCityInfo> ListCities()
     {
         if (!Directory.Exists(SavesFolder)) return Array.Empty<SavedCityInfo>();
@@ -67,25 +63,5 @@ public static class SaveManager
     public static void Delete(string path)
     {
         if (File.Exists(path)) File.Delete(path);
-    }
-
-    /// <summary>
-    /// Brings the single auto-save of older versions into the saves folder as "My City",
-    /// then renames the old file so this happens only once.
-    /// </summary>
-    public static void MigrateLegacyAutoSave()
-    {
-        try
-        {
-            if (!File.Exists(LegacyAutoSave)) return;
-            var data = SaveData.FromJson(File.ReadAllText(LegacyAutoSave));
-            if (string.IsNullOrWhiteSpace(data.CityName)) data.CityName = "My City";
-            Write(NewPathFor(data.CityName), data.ToJson());
-            File.Move(LegacyAutoSave, LegacyAutoSave + ".migrated", overwrite: true);
-        }
-        catch
-        {
-            // Leave the old file alone if anything goes wrong.
-        }
     }
 }

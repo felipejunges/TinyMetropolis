@@ -7,7 +7,6 @@ namespace TinyMetropolis.Models;
 
 public sealed class SaveData
 {
-    /// <summary>11: warehouse levels add 10 capacity (they added 20 before; see WarehouseLevels.FromOldLevel).</summary>
     public int Version { get; set; } = 11;
     public string? CityName { get; set; }
 
@@ -22,10 +21,7 @@ public sealed class SaveData
     public double Time { get; set; }
     public long LastIncome { get; set; }
     public long LastExpenses { get; set; }
-    /// <summary>Old saves only (one open loan / one investment): converted on load, see City.RestoreBank.</summary>
-    public long Loan { get; set; }
-    public long Invested { get; set; }
-    /// <summary>Fixed-term loans and investments (null in older saves).</summary>
+    /// <summary>Fixed-term loans and investments.</summary>
     public List<BankLoan>? Loans { get; set; }
     public List<BankDeposit>? Deposits { get; set; }
     public long TotalInterestPaid { get; set; }
@@ -45,13 +41,13 @@ public sealed class SaveData
     public int OrderStreak { get; set; }
     public DateOnly? LastDeliveredDate { get; set; }
 
-    /// <summary>Overtime points and the real moment (UTC) its refill timer counts from (null in older saves = full).</summary>
-    public int? Overtime { get; set; }
+    /// <summary>Overtime points and the real moment (UTC) its refill timer counts from.</summary>
+    public int Overtime { get; set; }
     public DateTime? OvertimeClockUtc { get; set; }
 
-    /// <summary>Game time until which buildings work without sewage treatment (null in older saves).</summary>
-    public double? SewageGraceUntil { get; set; }
-    /// <summary>Plots the city owns, as [plotX, plotY] (null in older saves: see City.RestoreLand).</summary>
+    /// <summary>Game time until which buildings work without sewage treatment.</summary>
+    public double SewageGraceUntil { get; set; }
+    /// <summary>Plots the city owns, as [plotX, plotY].</summary>
     public List<int[]>? OwnedLand { get; set; }
     public List<SavedBuilding> Buildings { get; set; } = new();
     public DayLedger? FinanceToday { get; set; }

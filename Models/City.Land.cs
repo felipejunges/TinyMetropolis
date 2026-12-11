@@ -88,26 +88,10 @@ public sealed partial class City
         return plots;
     }
 
-    /// <summary>Call after the buildings are restored: saves from before land get the starting block plus every plot they built on.</summary>
     private void RestoreLand(SaveData data)
     {
-        if (data.OwnedLand is { } plots)
-        {
-            foreach (var p in plots)
-                if (p.Length == 2 && PlotInBounds(p[0], p[1])) Own(p[0], p[1]);
-            if (OwnedPlots > 0) return;
-        }
-
-        GrantInitialLand();
-        foreach (var b in _buildings)
-        for (var i = b.X; i < b.X + b.Width; i++)
-        for (var j = b.Y; j < b.Y + b.Height; j++)
-        {
-            var (px, py) = PlotOf(i, j);
-            Own(px, py);
-        }
-
-        if (data.OwnedLand == null)
-            RaiseMessage($"🗺 New: land. The city owns {OwnedPlots} plots; buy more next to them with expansion items ({LandRules.PlotCostText}).");
+        foreach (var p in data.OwnedLand ?? new List<int[]>())
+            if (p.Length == 2 && PlotInBounds(p[0], p[1])) Own(p[0], p[1]);
+        if (OwnedPlots == 0) GrantInitialLand();
     }
 }

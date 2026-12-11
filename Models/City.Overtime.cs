@@ -99,10 +99,9 @@ public sealed partial class City
         _overtimeClockUtc = DateTime.UtcNow;
     }
 
-    /// <summary>Older saves (no Overtime yet) start with a full pool.</summary>
     private void RestoreOvertime(SaveData data)
     {
-        Overtime = Math.Clamp(data.Overtime ?? OvertimeRules.Max, 0, OvertimeRules.Max);
+        Overtime = Math.Clamp(data.Overtime, 0, OvertimeRules.Max);
         _overtimeClockUtc = data.OvertimeClockUtc ?? DateTime.UtcNow; // the UI timer adds what was earned meanwhile
     }
 }
