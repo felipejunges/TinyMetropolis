@@ -34,7 +34,7 @@ City-building game in Avalonia (.NET 10, CommunityToolkit.Mvvm), ported from the
 ## UI layout
 - Almost all UI is in `Views/MainWindow.axaml` and `ViewModels/MainWindowViewModel.cs` (the small item view models live in that file too).
 - The map is drawn in code in `Controls/CityView.cs`, not XAML.
-- Full-window screens (finances, delivery order, auto-build **F2**, warehouse **F3**) are overlays in `MainWindow.axaml`; opening one closes the others (`CloseScreens`). Esc (`CancelTool`) closes a dialog first, then the open screen. Shortcuts: `HandleShortcut`, wired in `MainWindow.axaml.cs` with `handledEventsToo` so focused inputs don't swallow them.
+- Full-window screens (finances, delivery order, auto-build **F4**, warehouse **F3**) are overlays in `MainWindow.axaml`; opening one closes the others (`CloseScreens`). Esc (`CancelTool`) closes a dialog first, then the open screen. Shortcuts: `HandleShortcut`, wired in `MainWindow.axaml.cs` with `handledEventsToo` so focused inputs don't swallow them.
 - Dark theme: on disabled buttons, use strong solid colors for warnings (e.g. `#FF4D3D`, semi-bold) — faded colors are hard to read.
 
 ## Deploy (Linux Mint)

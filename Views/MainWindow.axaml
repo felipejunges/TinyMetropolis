@@ -166,7 +166,7 @@
                 <Button Classes="compact" Content="📦 Warehouse" Command="{Binding OpenWarehouseCommand}"
                         ToolTip.Tip="Warehouse stock: sell items, send ready products (F3)"/>
                 <Button Classes="compact" Content="🤖 Auto-build" Command="{Binding OpenAutoBuildCommand}"
-                        ToolTip.Tip="Keep a stock of basic materials: orders them in free Materials Factory slots (F2)"/>
+                        ToolTip.Tip="Keep a stock of basic materials: orders them in free Materials Factory slots (F4)"/>
                 <Button Classes="compact" Content="💾 Save" Command="{Binding SaveNowCommand}"
                         ToolTip.Tip="Save now (the game also saves itself every minute)"/>
                 <Button Classes="compact" Content="🏠 Menu" Command="{Binding OpenMenuCommand}"
@@ -695,7 +695,7 @@
             <DockPanel>
                 <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
                     <TextBlock Text="🤖 Auto-build" FontSize="24" FontWeight="Bold" VerticalAlignment="Center"/>
-                    <Button Grid.Column="1" Content="✕ Close" Command="{Binding CloseAutoBuildCommand}" ToolTip.Tip="Esc or F2"/>
+                    <Button Grid.Column="1" Content="✕ Close" Command="{Binding CloseAutoBuildCommand}" ToolTip.Tip="Esc or F4"/>
                 </Grid>
                 <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" FontSize="13" Foreground="#C0C7CF" Margin="0,0,0,10"
                            Text="Set how many of each material you want. To make = wanted − in warehouse − in production (including items ready to send). Missing items are ordered in free slots of working Materials Factories, one of each material per round, as long as there is cash."/>

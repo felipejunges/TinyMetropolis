@@ -1432,14 +1432,14 @@ public partial class MainWindowViewModel : ViewModelBase
         IsWarehouseVisible = false;
     }
 
-    /// <summary>Keyboard shortcuts: F2 = auto-build, F3 = warehouse (each key also closes its screen). False if not handled.</summary>
+    /// <summary>Keyboard shortcuts: F4 = auto-build, F3 = warehouse (each key also closes its screen). False if not handled.</summary>
     public bool HandleShortcut(Avalonia.Input.Key key)
     {
         if (IsStartScreenVisible || IsBankDialogOpen || IsRushDialogOpen || IsExpandDialogOpen || IsRefuseDialogOpen)
             return false;
         switch (key)
         {
-            case Avalonia.Input.Key.F2:
+            case Avalonia.Input.Key.F4:
                 if (IsAutoBuildVisible) CloseAutoBuild();
                 else OpenAutoBuild();
                 return true;
