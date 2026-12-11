@@ -18,6 +18,17 @@ public enum Axis
     EastWest
 }
 
+/// <summary>Side of an intersection a car comes from (its origin), as flags.</summary>
+[Flags]
+public enum Side
+{
+    None = 0,
+    North = 1,
+    South = 2,
+    East = 4,
+    West = 8
+}
+
 public enum LightColor
 {
     Green,
@@ -38,6 +49,24 @@ public sealed class IntersectionSettings
     public double GreenNS { get; set; } = 6;
     public double GreenEW { get; set; } = 6;
     public double Yellow { get; set; } = 2;
+
+    /// <summary>Origins whose cars may not turn left here (any control type, also "none").</summary>
+    public Side NoLeftFrom { get; set; }
+
+    /// <summary>Side a car comes from, given its heading into the intersection (screen y grows southwards).</summary>
+    public static Side OriginOf((int DX, int DY) heading) => heading switch
+    {
+        (0, 1) => Side.North,
+        (0, -1) => Side.South,
+        (1, 0) => Side.West,
+        (-1, 0) => Side.East,
+        _ => Side.None
+    };
+
+    /// <summary>Heading after a left turn (right-hand traffic, y down): east → north, north → west…</summary>
+    public static (int DX, int DY) LeftOf((int DX, int DY) heading) => (heading.DY, -heading.DX);
+
+    public bool LeftAllowedFrom(Side origin) => (NoLeftFrom & origin) == 0;
 
     public double Cycle => GreenNS + GreenEW + 2 * (Yellow + AllRed);
 
@@ -229,7 +258,8 @@ public sealed class TrafficSim
     private Car? Spawn((int X, int Y) start, (int X, int Y) end, bool truck)
     {
         if (start == end) return null;
-        var path = FindPath(start, end);
+        // Trucks carry deliveries: if the turn bans leave no legal route, they ignore them.
+        var path = FindPath(start, end) ?? (truck ? FindPath(start, end, obeyTurnBans: false) : null);
         if (path == null || path.Count < 2) return null;
 
         // Don't spawn on top of another car.
@@ -241,27 +271,46 @@ public sealed class TrafficSim
         return car;
     }
 
-    private List<(int X, int Y)>? FindPath((int X, int Y) start, (int X, int Y) end)
+    /// <summary>
+    /// Shortest road route, searched over (tile, previous tile) so it can obey the "no left turn"
+    /// settings of intersections. Cars never make U-turns. With <paramref name="obeyTurnBans"/> off
+    /// it ignores the bans (used as a fallback for delivery trucks, which must always get through).
+    /// </summary>
+    private List<(int X, int Y)>? FindPath((int X, int Y) start, (int X, int Y) end, bool obeyTurnBans = true)
     {
-        var prev = new Dictionary<(int, int), (int, int)>();
-        var queue = new Queue<(int X, int Y)>();
-        queue.Enqueue(start);
-        prev[start] = start;
+        var prev = new Dictionary<((int X, int Y) Tile, (int X, int Y) From), ((int X, int Y) Tile, (int X, int Y) From)>();
+        var queue = new Queue<((int X, int Y) Tile, (int X, int Y) From)>();
+        var first = (start, start);
+        queue.Enqueue(first);
+        prev[first] = first;
+        ((int X, int Y) Tile, (int X, int Y) From)? found = null;
         while (queue.Count > 0)
         {
             var cur = queue.Dequeue();
-            if (cur == end) break;
-            foreach (var n in City.Perimeter(cur.X, cur.Y, 1, 1))
+            if (cur.Tile == end)
             {
-                if (prev.ContainsKey(n) || !_city.IsRoad(n.X, n.Y) || !_city.RoadConnected[n.X, n.Y]) continue;
-                prev[n] = cur;
-                queue.Enqueue(n);
+                found = cur;
+                break;
+            }
+
+            foreach (var n in City.Perimeter(cur.Tile.X, cur.Tile.Y, 1, 1))
+            {
+                if (n == cur.From || !_city.IsRoad(n.X, n.Y) || !_city.RoadConnected[n.X, n.Y]) continue;
+                if (obeyTurnBans && cur.From != cur.Tile && _city.IsTurnBanned(cur.From, cur.Tile, n)) continue;
+                var next = (n, cur.Tile);
+                if (!prev.TryAdd(next, cur)) continue;
+                queue.Enqueue(next);
             }
         }
 
-        if (!prev.ContainsKey(end)) return null;
-        var path = new List<(int X, int Y)> { end };
-        while (path[^1] != start) path.Add(prev[path[^1]]);
+        if (found is not { } state) return null;
+        var path = new List<(int X, int Y)> { state.Tile };
+        while (state != first)
+        {
+            state = prev[state];
+            path.Add(state.Tile);
+        }
+
         path.Reverse();
         return path;
     }

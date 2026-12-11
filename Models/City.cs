@@ -322,6 +322,19 @@ public sealed partial class City
     public IntersectionSettings? ControlAt(int x, int y) =>
         _intersections.TryGetValue((x, y), out var s) && s.Control != IntersectionControl.None ? s : null;
 
+    /// <summary>Settings of an intersection that has no-left-turn rules, or null.</summary>
+    public IntersectionSettings? TurnBansAt(int x, int y) =>
+        _intersections.TryGetValue((x, y), out var s) && s.NoLeftFrom != Side.None ? s : null;
+
+    /// <summary>True when going from → box → to is a left turn the intersection at box forbids.</summary>
+    public bool IsTurnBanned((int X, int Y) from, (int X, int Y) box, (int X, int Y) to)
+    {
+        if (!_intersections.TryGetValue(box, out var s) || s.NoLeftFrom == Side.None) return false;
+        var heading = (box.X - from.X, box.Y - from.Y);
+        return (to.X - box.X, to.Y - box.Y) == IntersectionSettings.LeftOf(heading) &&
+               !s.LeftAllowedFrom(IntersectionSettings.OriginOf(heading));
+    }
+
     public IntersectionSettings GetOrCreateIntersection(int x, int y)
     {
         if (!_intersections.TryGetValue((x, y), out var s))
@@ -1735,7 +1748,7 @@ public sealed partial class City
             RushReadyAtUtc = b.RushReadyAtUtc
         }).ToList(),
         Intersections = _intersections
-            .Where(i => i.Value.Control != IntersectionControl.None)
+            .Where(i => i.Value.Control != IntersectionControl.None || i.Value.NoLeftFrom != Side.None)
             .Select(i => new SavedIntersection
             {
                 X = i.Key.X,
@@ -1744,7 +1757,8 @@ public sealed partial class City
                 StopAxis = i.Value.StopAxis,
                 GreenNS = i.Value.GreenNS,
                 GreenEW = i.Value.GreenEW,
-                Yellow = i.Value.Yellow
+                Yellow = i.Value.Yellow,
+                NoLeftFrom = i.Value.NoLeftFrom
             }).ToList()
     };
 
@@ -1811,6 +1825,7 @@ public sealed partial class City
             s.GreenNS = Math.Clamp(i.GreenNS, 1, 120);
             s.GreenEW = Math.Clamp(i.GreenEW, 1, 120);
             s.Yellow = Math.Clamp(i.Yellow, 0.5, 10);
+            s.NoLeftFrom = i.NoLeftFrom & (Side.North | Side.South | Side.East | Side.West);
         }
 
         foreach (var house in _buildings.Where(h => h.Type == BuildingType.House && CooldownLeft(h) > 0))

@@ -99,6 +99,9 @@ public sealed class SavedIntersection
     public double GreenNS { get; set; } = 6;
     public double GreenEW { get; set; } = 6;
     public double Yellow { get; set; } = 2;
+
+    /// <summary>Origins whose cars may not turn left (None in older saves).</summary>
+    public Side NoLeftFrom { get; set; }
 }
 
 public sealed class SavedSlot

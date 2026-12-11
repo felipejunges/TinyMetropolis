@@ -325,6 +325,38 @@ public sealed class CityView : Control
 
         if (city.ControlAt(b.X, b.Y) is { } control)
             DrawIntersectionControl(ctx, city, b, control);
+        if (city.TurnBansAt(b.X, b.Y) is { } bans)
+            DrawNoLeftSigns(ctx, city, b, bans);
+    }
+
+    private static readonly IPen NoLeftRing = new Pen(new SolidColorBrush(Color.FromRgb(210, 30, 30)), 1.2);
+    private static readonly IPen NoLeftArrow = new Pen(Brushes.Black, 1);
+
+    /// <summary>A small "no left turn" sign in the near-right corner of each banned approach.</summary>
+    private static void DrawNoLeftSigns(DrawingContext ctx, City city, Building b, IntersectionSettings s)
+    {
+        var center = Footprint(b).Center;
+        foreach (var (dx, dy) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) })
+        {
+            if (!city.IsRoad(b.X + dx, b.Y + dy)) continue;
+            var heading = (-dx, -dy);
+            if (s.LeftAllowedFrom(IntersectionSettings.OriginOf(heading))) continue;
+            var h = new Vector(-dx, -dy);
+            var right = new Vector(dy, -dx);
+            var p = new Point(center.X + dx * T / 2, center.Y + dy * T / 2) + right * (T * 0.4) + h * (T * 0.3);
+
+            ctx.DrawEllipse(Brushes.White, NoLeftRing, p, 3.6, 3.6);
+            // Arrow: up the approach, then to the driver's left.
+            var left = -right;
+            var bottom = p - h * 2.2;
+            var bend = p + h * 0.8;
+            var tip = bend + left * 2;
+            ctx.DrawLine(NoLeftArrow, bottom, bend);
+            ctx.DrawLine(NoLeftArrow, bend, tip);
+            ctx.DrawLine(NoLeftArrow, tip, tip - left * 1 + h * 1);
+            ctx.DrawLine(NoLeftArrow, tip, tip - left * 1 - h * 1);
+            ctx.DrawLine(NoLeftRing, p + new Vector(-2.5, -2.5), p + new Vector(2.5, 2.5));
+        }
     }
 
     private static readonly IBrush StopRed = new SolidColorBrush(Color.FromRgb(210, 30, 30));

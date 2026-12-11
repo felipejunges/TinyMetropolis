@@ -329,6 +329,15 @@
                                                    FormatString="0.#" Margin="0,2"/>
                                 </Grid>
 
+                                <TextBlock Text="LEFT TURN ALLOWED FOR CARS COMING FROM" FontSize="12" Foreground="#9AA3AD" Margin="0,4,0,0"
+                                           ToolTip.Tip="Unchecked: cars from that side never turn left here; new trips take another route. Delivery trucks ignore it only when there is no other way."/>
+                                <UniformGrid Columns="2">
+                                    <CheckBox Content="⬇ North" FontSize="13" IsChecked="{Binding LeftFromNorth}" IsVisible="{Binding HasLeftFromNorth}"/>
+                                    <CheckBox Content="⬆ South" FontSize="13" IsChecked="{Binding LeftFromSouth}" IsVisible="{Binding HasLeftFromSouth}"/>
+                                    <CheckBox Content="⬅ East" FontSize="13" IsChecked="{Binding LeftFromEast}" IsVisible="{Binding HasLeftFromEast}"/>
+                                    <CheckBox Content="➡ West" FontSize="13" IsChecked="{Binding LeftFromWest}" IsVisible="{Binding HasLeftFromWest}"/>
+                                </UniformGrid>
+
                                 <TextBlock Text="{Binding IntersectionStatus}" FontSize="12" Foreground="#9AA3AD" TextWrapping="Wrap"/>
                             </StackPanel>
 

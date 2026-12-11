@@ -641,6 +641,16 @@ public partial class MainWindowViewModel : ViewModelBase
     [ObservableProperty] private string _intersectionStatus = "";
     private bool _loadingIntersection;
 
+    // Left turns per origin (checked = allowed); a box shows only when that origin has a road to its left.
+    [ObservableProperty] private bool _leftFromNorth = true;
+    [ObservableProperty] private bool _leftFromSouth = true;
+    [ObservableProperty] private bool _leftFromEast = true;
+    [ObservableProperty] private bool _leftFromWest = true;
+    [ObservableProperty] private bool _hasLeftFromNorth;
+    [ObservableProperty] private bool _hasLeftFromSouth;
+    [ObservableProperty] private bool _hasLeftFromEast;
+    [ObservableProperty] private bool _hasLeftFromWest;
+
     /// <summary>First tile clicked with the road tool (null = waiting for the first click).</summary>
     [ObservableProperty] private (int X, int Y)? _roadStart;
     [ObservableProperty] private IBrush _moneyBrush = Brushes.LightGreen;
@@ -894,6 +904,27 @@ public partial class MainWindowViewModel : ViewModelBase
     partial void OnGreenNSChanged(decimal? value) => ApplyIntersection();
     partial void OnGreenEWChanged(decimal? value) => ApplyIntersection();
     partial void OnYellowChanged(decimal? value) => ApplyIntersection();
+    partial void OnLeftFromNorthChanged(bool value) => ApplyIntersection();
+    partial void OnLeftFromSouthChanged(bool value) => ApplyIntersection();
+    partial void OnLeftFromEastChanged(bool value) => ApplyIntersection();
+    partial void OnLeftFromWestChanged(bool value) => ApplyIntersection();
+
+    /// <summary>
+    /// Whether cars from that side can turn left at all here: there must be a road on the origin side
+    /// and one on their left (from the north, cars head south, so their left is east).
+    /// </summary>
+    private bool LeftTurnExists(Building b, Side origin)
+    {
+        var (dx, dy) = origin switch
+        {
+            Side.North => (0, -1),
+            Side.South => (0, 1),
+            Side.East => (1, 0),
+            _ => (-1, 0)
+        };
+        var (lx, ly) = IntersectionSettings.LeftOf((-dx, -dy));
+        return City.IsRoad(b.X + dx, b.Y + dy) && City.IsRoad(b.X + lx, b.Y + ly);
+    }
 
     /// <summary>Writes the inspector values into the selected intersection.</summary>
     private void ApplyIntersection()
@@ -905,6 +936,8 @@ public partial class MainWindowViewModel : ViewModelBase
         s.GreenNS = (double)Math.Clamp(GreenNS ?? 6, 1, 120);
         s.GreenEW = (double)Math.Clamp(GreenEW ?? 6, 1, 120);
         s.Yellow = (double)Math.Clamp(Yellow ?? 2, 0.5m, 10);
+        s.NoLeftFrom = (LeftFromNorth ? Side.None : Side.North) | (LeftFromSouth ? Side.None : Side.South) |
+                       (LeftFromEast ? Side.None : Side.East) | (LeftFromWest ? Side.None : Side.West);
         UpdateIntersectionStatus();
         RedrawRequested?.Invoke();
     }
@@ -1833,6 +1866,14 @@ public partial class MainWindowViewModel : ViewModelBase
             GreenNS = (decimal)s.GreenNS;
             GreenEW = (decimal)s.GreenEW;
             Yellow = (decimal)s.Yellow;
+            LeftFromNorth = s.LeftAllowedFrom(Side.North);
+            LeftFromSouth = s.LeftAllowedFrom(Side.South);
+            LeftFromEast = s.LeftAllowedFrom(Side.East);
+            LeftFromWest = s.LeftAllowedFrom(Side.West);
+            HasLeftFromNorth = LeftTurnExists(b, Side.North);
+            HasLeftFromSouth = LeftTurnExists(b, Side.South);
+            HasLeftFromEast = LeftTurnExists(b, Side.East);
+            HasLeftFromWest = LeftTurnExists(b, Side.West);
             _loadingIntersection = false;
             UpdateIntersectionStatus();
         }
